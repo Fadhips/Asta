@@ -20,7 +20,7 @@ Architecture: $arch
 Maintainer: Fadhips <233325333+Fadhips@users.noreply.github.com>
 Section: web
 Priority: optional
-Depends: libc6 (>= 2.34), libgtk-4-1 (>= 4.6), libglib2.0-0t64, libwebkitgtk-6.0-4
+Depends: libc6 (>= 2.34), libgtk-4-1 (>= 4.8), libglib2.0-0t64, libwebkitgtk-6.0-4
 Description: Asta lightweight web browser for Linux Mint
 CONTROL
 dpkg-deb --root-owner-group --build "$stage" "dist/asta-browser_${version}_${arch}.deb"

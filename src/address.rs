@@ -36,7 +36,7 @@ pub fn destination(input: &str) -> Result<Option<String>, &'static str> {
         }
     }
 
-    let mut url = String::from("https://search.yahoo.com/search?p=");
+    let mut url = String::from("https://html.duckduckgo.com/html/?kd=-1&q=");
     for byte in input.bytes() {
         if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
             url.push(char::from(byte));
@@ -68,7 +68,7 @@ mod tests {
     fn encodes_search_and_rejects_other_schemes() {
         assert_eq!(
             destination("kopi & café").unwrap().as_deref(),
-            Some("https://search.yahoo.com/search?p=kopi%20%26%20caf%C3%A9")
+            Some("https://html.duckduckgo.com/html/?kd=-1&q=kopi%20%26%20caf%C3%A9")
         );
         assert_eq!(destination("   "), Ok(None));
         assert!(destination("file:///etc/hosts").is_err());

@@ -9,6 +9,38 @@ type Callback = unsafe extern "C" fn();
 
 #[link(name = "libgtk-4.so.1", kind = "dylib", modifiers = "+verbatim")]
 unsafe extern "C" {
+    pub fn gtk_widget_remove_css_class(widget: Object, class: *const c_char);
+    pub fn gtk_settings_get_default() -> Object;
+    pub fn gtk_widget_get_display(widget: Object) -> Object;
+    pub fn gtk_css_provider_new() -> Object;
+    pub fn gtk_css_provider_load_from_data(provider: Object, data: *const c_char, len: isize);
+    pub fn gtk_style_context_add_provider_for_display(
+        display: Object,
+        provider: Object,
+        priority: u32,
+    );
+    pub fn gtk_box_prepend(container: Object, child: Object);
+    pub fn gtk_widget_get_parent(widget: Object) -> Object;
+    pub fn gtk_widget_get_width(widget: Object) -> c_int;
+    pub fn gtk_widget_get_height(widget: Object) -> c_int;
+    pub fn gtk_widget_measure(
+        widget: Object,
+        orientation: c_int,
+        for_size: c_int,
+        minimum: *mut c_int,
+        natural: *mut c_int,
+        min_baseline: *mut c_int,
+        nat_baseline: *mut c_int,
+    );
+    pub fn gtk_overlay_new() -> Object;
+    pub fn gtk_overlay_set_child(overlay: Object, child: Object);
+    pub fn gtk_overlay_add_overlay(overlay: Object, child: Object);
+    pub fn gtk_picture_new_for_paintable(texture: Object) -> Object;
+    pub fn gtk_picture_set_content_fit(picture: Object, fit: c_int);
+    pub fn gtk_picture_get_paintable(picture: Object) -> Object;
+    pub fn gtk_picture_set_paintable(picture: Object, texture: Object);
+    pub fn gtk_button_new_with_label(label: *const c_char) -> Object;
+    pub fn gtk_entry_set_icon_from_icon_name(entry: Object, position: c_int, icon: *const c_char);
     pub fn gtk_window_set_icon_name(window: Object, name: *const c_char);
     pub fn gdk_texture_new_from_bytes(bytes: Object, error: Object) -> Object;
     pub fn gtk_image_new_from_paintable(texture: Object) -> Object;
@@ -42,11 +74,9 @@ unsafe extern "C" {
     pub fn gtk_notebook_remove_page(notebook: Object, number: c_int);
     pub fn gtk_label_new(text: *const c_char) -> Object;
     pub fn gtk_label_set_text(label: Object, text: *const c_char);
-    pub fn gtk_label_set_markup(label: Object, markup: *const c_char);
     pub fn gtk_label_set_ellipsize(label: Object, mode: c_int);
     pub fn gtk_label_set_max_width_chars(label: Object, width: c_int);
     pub fn gtk_widget_set_halign(widget: Object, align: c_int);
-    pub fn gtk_widget_set_valign(widget: Object, align: c_int);
     pub fn gtk_widget_set_size_request(widget: Object, width: c_int, height: c_int);
     pub fn gtk_widget_add_css_class(widget: Object, class: *const c_char);
     pub fn gtk_button_new_from_icon_name(icon: *const c_char) -> Object;
@@ -59,8 +89,6 @@ unsafe extern "C" {
     pub fn gtk_widget_set_tooltip_text(widget: Object, text: *const c_char);
     pub fn gtk_widget_set_margin_start(widget: Object, margin: c_int);
     pub fn gtk_widget_set_margin_end(widget: Object, margin: c_int);
-    pub fn gtk_widget_set_margin_top(widget: Object, margin: c_int);
-    pub fn gtk_widget_set_margin_bottom(widget: Object, margin: c_int);
     pub fn gtk_widget_set_hexpand(widget: Object, expand: c_int);
     pub fn gtk_widget_set_vexpand(widget: Object, expand: c_int);
     pub fn gtk_widget_grab_focus(widget: Object) -> c_int;
@@ -79,6 +107,7 @@ unsafe extern "C" {
         destroy: Option<unsafe extern "C" fn(Object, Object)>,
         flags: c_int,
     ) -> c_ulong;
+    pub fn g_object_set(object: Object, name: *const c_char, ...);
     pub fn g_object_new(object_type: usize, first_property: *const c_char, ...) -> Object;
     pub fn g_object_ref(object: Object) -> Object;
     pub fn g_object_unref(object: Object);

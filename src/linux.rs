@@ -12,6 +12,9 @@ const CENTER: c_int = 3;
 struct Tab {
     page: Object,
     home: Object,
+    picture: Object,
+    search: Object,
+    shortcuts: [Object; 3],
     label: Object,
     close: Object,
     view: Object,
@@ -20,6 +23,8 @@ struct Tab {
 #[derive(Clone, Copy)]
 struct Window {
     widget: Object,
+    toolbar: Object,
+    theme_button: Object,
     notebook: Object,
     entry: Object,
     reload: Object,
@@ -32,6 +37,7 @@ struct App {
     window: Cell<Option<Window>>,
     tabs: RefCell<Vec<Tab>>,
     session: Cell<Object>,
+    dark: Cell<bool>,
 }
 
 impl App {
@@ -56,43 +62,116 @@ impl App {
             .find(|tab| tab.page == page)
     }
 
+    fn apply_theme(&self, dark: bool) {
+        let Some(window) = self.window.get() else {
+            return;
+        };
+        self.dark.set(dark);
+        unsafe {
+            g_object_set(
+                gtk_settings_get_default(),
+                c"gtk-application-prefer-dark-theme".as_ptr(),
+                c_int::from(dark),
+                std::ptr::null::<std::ffi::c_char>(),
+            );
+            let (icon, hint) = if dark {
+                gtk_widget_add_css_class(window.widget, c"dark".as_ptr());
+                (c"weather-clear-symbolic", c"Mode terang (Ctrl+Shift+D)")
+            } else {
+                gtk_widget_remove_css_class(window.widget, c"dark".as_ptr());
+                (
+                    c"weather-clear-night-symbolic",
+                    c"Mode malam (Ctrl+Shift+D)",
+                )
+            };
+            gtk_button_set_icon_name(window.theme_button, icon.as_ptr());
+            gtk_widget_set_tooltip_text(window.theme_button, hint.as_ptr());
+            gtk_accessible_update_property(window.theme_button, 4, hint.as_ptr(), -1i32);
+            let tabs = self.tabs.borrow();
+            let mut blank = tabs.iter().filter(|tab| tab.view.is_null()).peekable();
+            if blank.peek().is_some() {
+                let texture = wallpaper(dark);
+                for tab in blank {
+                    gtk_picture_set_paintable(tab.picture, texture);
+                }
+                g_object_unref(texture);
+            }
+        }
+    }
+
     fn new_tab(&self) {
         let Some(window) = self.window.get() else {
             return;
         };
         unsafe {
             let page = gtk_box_new(VERTICAL, 0);
-            let home = gtk_box_new(VERTICAL, 12);
-            gtk_widget_set_halign(home, CENTER);
-            gtk_widget_set_valign(home, CENTER);
+            let home = gtk_overlay_new();
             gtk_widget_set_vexpand(home, 1);
+            // Blank tabs share a texture. The last picture releases it on navigation.
+            let picture =
+                if let Some(tab) = self.tabs.borrow().iter().find(|tab| tab.view.is_null()) {
+                    gtk_picture_new_for_paintable(gtk_picture_get_paintable(tab.picture))
+                } else {
+                    let texture = wallpaper(self.dark.get());
+                    let picture = gtk_picture_new_for_paintable(texture);
+                    g_object_unref(texture);
+                    picture
+                };
+            gtk_picture_set_content_fit(picture, 2); // GTK_CONTENT_FIT_COVER
+            gtk_overlay_set_child(home, picture);
+            let content = gtk_box_new(VERTICAL, 20);
 
-            let logo = include_bytes!("../assets/asta.png");
-            let bytes = g_bytes_new_static(logo.as_ptr(), logo.len());
-            let texture = gdk_texture_new_from_bytes(bytes, null_mut());
-            g_bytes_unref(bytes);
-            if !texture.is_null() {
-                let image = gtk_image_new_from_paintable(texture);
-                g_object_unref(texture);
-                gtk_image_set_pixel_size(image, 100);
-                gtk_box_append(home, image);
-            }
-            let heading = gtk_label_new(null_mut());
-            gtk_label_set_markup(
-                heading,
-                c"<span size='48000' weight='bold'>Asta</span>".as_ptr(),
+            connect(
+                home,
+                c"get-child-position",
+                position_home as *const (),
+                self,
             );
-            let hint = gtk_label_new(c"Ketik alamat atau cari dengan Yahoo Search".as_ptr());
-            gtk_widget_add_css_class(hint, c"dim-label".as_ptr());
-            gtk_box_append(home, heading);
-            gtk_box_append(home, hint);
+            gtk_overlay_add_overlay(home, content);
+
+            let brand = gtk_box_new(HORIZONTAL, 10);
+            gtk_widget_set_halign(brand, CENTER);
+            let texture = decode_texture(include_bytes!("../assets/asta.png"));
+            let image = gtk_image_new_from_paintable(texture);
+            g_object_unref(texture);
+            gtk_image_set_pixel_size(image, 66);
+            gtk_box_append(brand, image);
+            let heading = gtk_label_new(c"Asta".as_ptr());
+            gtk_widget_add_css_class(heading, c"wordmark".as_ptr());
+            gtk_box_append(brand, heading);
+            gtk_box_append(content, brand);
+
+            let form = gtk_box_new(HORIZONTAL, 4);
+            gtk_widget_add_css_class(form, c"search".as_ptr());
+            let search = gtk_entry_new();
+            gtk_widget_set_hexpand(search, 1);
+            gtk_entry_set_placeholder_text(search, c"Cari di web atau ketik alamat".as_ptr());
+            gtk_accessible_update_property(search, 4, c"Pencarian web".as_ptr(), -1i32);
+            gtk_entry_set_icon_from_icon_name(search, 0, c"system-search-symbolic".as_ptr());
+            connect(search, c"activate", address_entered as *const (), self);
+            let submit = icon_button(c"go-next-symbolic", c"Cari atau buka alamat");
+            connect(submit, c"clicked", submit_search as *const (), self);
+            gtk_box_append(form, search);
+            gtk_box_append(form, submit);
+            gtk_box_append(content, form);
+            let links = gtk_box_new(HORIZONTAL, 10);
+            gtk_widget_set_halign(links, CENTER);
+            let shortcuts = LINKS.map(|(name, url)| {
+                let button = gtk_button_new_with_label(name.as_ptr());
+                gtk_widget_add_css_class(button, c"shortcut".as_ptr());
+                gtk_widget_set_tooltip_text(button, url.as_ptr());
+                connect(button, c"clicked", shortcut_clicked as *const (), self);
+                gtk_box_append(links, button);
+                button
+            });
+            gtk_box_append(content, links);
             gtk_box_append(page, home);
 
             let tab_header = gtk_box_new(HORIZONTAL, 6);
             let label = gtk_label_new(c"Tab baru".as_ptr());
             gtk_label_set_ellipsize(label, 3); // PANGO_ELLIPSIZE_END
             gtk_label_set_max_width_chars(label, 22);
-            gtk_widget_set_size_request(label, 80, -1);
+            gtk_widget_set_size_request(label, 120, -1);
             let close = icon_button(c"window-close-symbolic", c"Tutup tab");
             connect(close, c"clicked", close_button as *const (), self);
             gtk_box_append(tab_header, label);
@@ -101,6 +180,9 @@ impl App {
             self.tabs.borrow_mut().push(Tab {
                 page,
                 home,
+                picture,
+                search,
+                shortcuts,
                 label,
                 close,
                 view: null_mut(),
@@ -108,7 +190,7 @@ impl App {
             let index = gtk_notebook_append_page(window.notebook, page, tab_header);
             gtk_notebook_set_tab_reorderable(window.notebook, page, 1);
             gtk_notebook_set_current_page(window.notebook, index);
-            focus_address(window);
+            gtk_widget_grab_focus(search);
         }
     }
 
@@ -163,6 +245,9 @@ impl App {
             tab.view
         };
         unsafe {
+            if let Some(window) = self.window.get() {
+                gtk_editable_set_text(window.entry, uri.as_ptr());
+            }
             gtk_widget_grab_focus(view);
             webkit_web_view_load_uri(view, uri.as_ptr());
         }
@@ -274,6 +359,87 @@ impl App {
             }
         }
     }
+}
+
+#[repr(C)]
+struct Allocation {
+    x: c_int,
+    y: c_int,
+    width: c_int,
+    height: c_int,
+}
+
+// Center the search area above the horizon, leaving space for narrow windows.
+extern "C" fn position_home(
+    overlay: Object,
+    child: Object,
+    rect: &mut Allocation,
+    _: &App,
+) -> c_int {
+    unsafe {
+        let width = gtk_widget_get_width(overlay);
+        let height = gtk_widget_get_height(overlay);
+        rect.width = (width - 40).clamp(1, 560);
+        gtk_widget_measure(
+            child,
+            VERTICAL,
+            rect.width,
+            null_mut(),
+            &mut rect.height,
+            null_mut(),
+            null_mut(),
+        );
+        rect.x = (width - rect.width) / 2;
+        rect.y = ((height - rect.height) / 2 - height / 12).max(0);
+    }
+    1
+}
+
+const LINKS: [(&CStr, &CStr); 3] = [
+    (c"YouTube", c"https://www.youtube.com/"),
+    (c"GitHub", c"https://github.com/"),
+    (c"Wikipedia", c"https://id.wikipedia.org/"),
+];
+
+unsafe fn wallpaper(dark: bool) -> Object {
+    let bytes: &[u8] = if dark {
+        include_bytes!("../assets/night.jpg")
+    } else {
+        include_bytes!("../assets/day.jpg")
+    };
+    unsafe { decode_texture(bytes) }
+}
+
+unsafe fn decode_texture(data: &'static [u8]) -> Object {
+    unsafe {
+        let bytes = g_bytes_new_static(data.as_ptr(), data.len());
+        let texture = gdk_texture_new_from_bytes(bytes, null_mut());
+        g_bytes_unref(bytes);
+        texture
+    }
+}
+
+extern "C" fn shortcut_clicked(button: Object, state: &App) {
+    if let Some(tab) = state.active_tab()
+        && tab.view.is_null()
+        && let Some(index) = tab.shortcuts.iter().position(|&item| item == button)
+    {
+        state.navigate(tab, LINKS[index].1);
+    }
+}
+
+extern "C" fn submit_search(_: Object, state: &App) {
+    if let Some(tab) = state.active_tab()
+        && tab.view.is_null()
+    {
+        address_entered(tab.search, state);
+    }
+}
+
+extern "C" fn toggle_theme(_: Object, _: Object, state: &App) {
+    let dark = !state.dark.get();
+    state.apply_theme(dark);
+    crate::theme::save(dark);
 }
 
 unsafe fn profile_path(base: *const std::ffi::c_char) -> CString {
@@ -421,11 +587,33 @@ extern "C" fn activate(app: Object, state: &App) {
             state,
         );
 
+        action(
+            app,
+            widget,
+            c"theme",
+            c"win.theme",
+            c"<Control><Shift>d",
+            toggle_theme as *const (),
+            state,
+        );
+        for (name, first, second) in [
+            (c"win.address", c"<Control>l", c"<Alt>d"),
+            (c"win.reload", c"<Control>r", c"F5"),
+        ] {
+            let keys = [first.as_ptr(), second.as_ptr(), std::ptr::null()];
+            gtk_application_set_accels_for_action(app, name.as_ptr(), keys.as_ptr());
+        }
+        let css = include_str!("asta.css");
+        let provider = gtk_css_provider_new();
+        gtk_css_provider_load_from_data(provider, css.as_ptr().cast(), css.len() as isize);
+        gtk_style_context_add_provider_for_display(gtk_widget_get_display(widget), provider, 600);
+        g_object_unref(provider);
+        gtk_widget_add_css_class(widget, c"asta".as_ptr());
+        gtk_widget_set_size_request(widget, 400, 400);
         let toolbar = gtk_box_new(HORIZONTAL, 4);
-        gtk_widget_set_margin_start(toolbar, 8);
-        gtk_widget_set_margin_end(toolbar, 8);
-        gtk_widget_set_margin_top(toolbar, 5);
-        gtk_widget_set_margin_bottom(toolbar, 5);
+        gtk_widget_add_css_class(toolbar, c"navigation".as_ptr());
+        let theme_button = icon_button(c"weather-clear-night-symbolic", c"Mode malam");
+        gtk_actionable_set_action_name(theme_button, c"win.theme".as_ptr());
         let back_button = icon_button(c"go-previous-symbolic", c"Kembali (Alt+←)");
         let forward_button = icon_button(c"go-next-symbolic", c"Maju (Alt+→)");
         let reload_button = icon_button(c"view-refresh-symbolic", c"Muat ulang (Ctrl+R)");
@@ -440,32 +628,42 @@ extern "C" fn activate(app: Object, state: &App) {
         let entry = gtk_entry_new();
         gtk_accessible_update_property(entry, 4, c"Alamat atau pencarian".as_ptr(), -1i32);
         gtk_widget_set_hexpand(entry, 1);
+        gtk_widget_set_margin_start(entry, 6);
+        gtk_widget_set_margin_end(entry, 6);
+        gtk_entry_set_icon_from_icon_name(entry, 0, c"system-search-symbolic".as_ptr());
         connect(entry, c"activate", address_entered as *const (), state);
-        for child in [back_button, forward_button, reload_button, entry] {
+        for child in [
+            back_button,
+            forward_button,
+            reload_button,
+            entry,
+            theme_button,
+        ] {
             gtk_box_append(toolbar, child);
         }
 
         let notebook = gtk_notebook_new();
         gtk_widget_set_vexpand(notebook, 1);
         gtk_notebook_set_scrollable(notebook, 1);
-        let add = icon_button(c"tab-new-symbolic", c"Tab baru (Ctrl+T)");
+        let add = icon_button(c"list-add-symbolic", c"Tab baru (Ctrl+T)");
         gtk_actionable_set_action_name(add, c"win.new-tab".as_ptr());
         gtk_notebook_set_action_widget(notebook, add, 1); // GTK_PACK_END
         connect(notebook, c"switch-page", switch_page as *const (), state);
+        connect(notebook, c"notify::page", focus_page as *const (), state);
         connect(widget, c"close-request", window_closed as *const (), state);
 
-        let layout = gtk_box_new(VERTICAL, 0);
-        gtk_box_append(layout, toolbar);
-        gtk_box_append(layout, notebook);
-        gtk_window_set_child(widget, layout);
+        gtk_window_set_child(widget, notebook);
         state.window.set(Some(Window {
             widget,
+            toolbar,
+            theme_button,
             notebook,
             entry,
             reload: reload_button,
             back,
             forward,
         }));
+        state.apply_theme(crate::theme::dark());
         state.new_tab();
         gtk_window_present(widget);
     }
@@ -477,8 +675,34 @@ extern "C" fn window_closed(_: Object, state: &App) -> c_int {
     0
 }
 
+extern "C" fn focus_page(_: Object, _: Object, state: &App) {
+    if let Some(tab) = state.active_tab() {
+        unsafe {
+            gtk_widget_grab_focus(if tab.view.is_null() {
+                tab.search
+            } else {
+                tab.view
+            });
+        }
+    }
+}
+
 extern "C" fn switch_page(_: Object, page: Object, _: u32, state: &App) {
-    if let Some(tab) = state.tab_for_page(page) {
+    if let (Some(tab), Some(window)) = (state.tab_for_page(page), state.window.get()) {
+        // Keep a single toolbar immediately below the notebook tabs.
+        unsafe {
+            let parent = gtk_widget_get_parent(window.toolbar);
+            if parent != page {
+                if !parent.is_null() {
+                    g_object_ref(window.toolbar);
+                    gtk_box_remove(parent, window.toolbar);
+                }
+                gtk_box_prepend(page, window.toolbar);
+                if !parent.is_null() {
+                    g_object_unref(window.toolbar);
+                }
+            }
+        }
         state.update_controls(tab);
         state.update_address(tab);
         state.update_title(tab, true);
@@ -586,11 +810,15 @@ extern "C" fn address_focus(_: Object, _: Object, state: &App) {
 }
 
 extern "C" fn address_entered(entry: Object, state: &App) {
-    let input = unsafe { CStr::from_ptr(gtk_editable_get_text(entry)) }.to_string_lossy();
+    unsafe {
+        gtk_widget_set_tooltip_text(entry, null_mut());
+    }
+    let input = unsafe { CStr::from_ptr(gtk_editable_get_text(entry)) }
+        .to_string_lossy()
+        .into_owned();
     match address::destination(&input) {
         Ok(Some(uri)) => {
             if let (Some(tab), Ok(uri)) = (state.active_tab(), CString::new(uri)) {
-                unsafe { gtk_editable_set_text(entry, uri.as_ptr()) };
                 state.navigate(tab, &uri);
             }
         }
@@ -601,8 +829,8 @@ extern "C" fn address_entered(entry: Object, state: &App) {
         }
         Err(message) => unsafe {
             if let Ok(message) = CString::new(message) {
-                gtk_editable_set_text(entry, c"".as_ptr());
-                gtk_entry_set_placeholder_text(entry, message.as_ptr());
+                gtk_widget_set_tooltip_text(entry, message.as_ptr());
+                gtk_editable_select_region(entry, 0, -1);
             }
         },
     }

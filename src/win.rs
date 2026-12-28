@@ -6,7 +6,8 @@ use tao::{
     window::{Icon, Window, WindowBuilder},
 };
 use wry::{
-    NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder,
+    NewWindowResponse, Rect, Theme, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows,
+    WebViewExtWindows,
     dpi::{LogicalPosition, LogicalSize},
 };
 
@@ -33,16 +34,22 @@ impl Tab {
     }
 }
 
+fn web_theme(dark: bool) -> Theme {
+    if dark { Theme::Dark } else { Theme::Light }
+}
+
 fn page(
     window: &Window,
     profile: &mut WebContext,
     id: usize,
     url: &str,
     events: EventLoopProxy<Message>,
+    dark: bool,
 ) -> wry::Result<WebView> {
     let titles = events.clone();
     let popups = events.clone();
     WebViewBuilder::new_with_web_context(profile)
+        .with_theme(web_theme(dark))
         .with_url(url)
         .with_navigation_handler(|uri| uri.starts_with("https://") || uri.starts_with("http://"))
         .with_new_window_req_handler(move |uri, _| {
@@ -98,7 +105,7 @@ fn layout(
         bar.focus()?;
     }
     let titles: Vec<_> = tabs.iter().map(|tab| &tab.title).collect();
-    let data = serde_json::json!([titles, active, url, changed]);
+    let data = serde_json::json!([titles, active, url, changed, current.view.is_none()]);
     bar.evaluate_script(&format!("window.update?.(...{data})"))?;
     window.set_title(&format!("Asta · {}", current.title));
     Ok(())
@@ -116,20 +123,33 @@ pub fn run() {
     let window = WindowBuilder::new()
         .with_title("Asta")
         .with_window_icon(Some(icon))
+        .with_min_inner_size(tao::dpi::LogicalSize::new(380, 300))
         .with_inner_size(tao::dpi::LogicalSize::new(1000, 680))
         .build(&events)
         .unwrap();
     let path =
         std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Asta/Profile");
     let mut profile = WebContext::new(Some(path));
-    let html = include_str!("toolbar.html").replace(
-        "ASTA_ICON",
-        &STANDARD.encode(include_bytes!("../assets/asta.png")),
-    );
+    let mut dark = crate::theme::dark();
+    let html = include_str!("toolbar.html")
+        .replace(
+            "ASTA_ICON",
+            &STANDARD.encode(include_bytes!("../assets/asta.png")),
+        )
+        .replace("ASTA_THEME", if dark { "night" } else { "day" })
+        .replace(
+            "ASTA_DAY",
+            &STANDARD.encode(include_bytes!("../assets/day.jpg")),
+        )
+        .replace(
+            "ASTA_NIGHT",
+            &STANDARD.encode(include_bytes!("../assets/night.jpg")),
+        );
     let commands = proxy.clone();
     let ready = proxy.clone();
     // Only the bundled toolbar can issue browser commands.
     let bar = WebViewBuilder::new_with_web_context(&mut profile)
+        .with_theme(web_theme(dark))
         .with_html(html)
         .with_navigation_handler(|url| url == "about:blank")
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
@@ -184,17 +204,36 @@ pub fn run() {
                         changed = true;
                     }
                     "close" => {
-                        tabs.remove(active);
+                        let Ok(index) = value.parse::<usize>() else {
+                            return;
+                        };
+                        if index >= tabs.len() {
+                            return;
+                        }
+                        tabs.remove(index);
+                        changed = index == active;
+                        if index < active {
+                            active -= 1;
+                        }
                         if tabs.is_empty() {
                             *flow = ControlFlow::Exit;
                             return;
                         }
                         active = active.min(tabs.len() - 1);
-                        changed = true;
+                    }
+                    "theme" => {
+                        dark = value == "night";
+                        crate::theme::save(dark);
+                        let _ = bar.set_theme(web_theme(dark));
+                        for view in tabs.iter().filter_map(|tab| tab.view.as_ref()) {
+                            let _ = view.set_theme(web_theme(dark));
+                        }
+                        return;
                     }
                     "select" => {
                         if let Ok(index) = value.parse::<usize>()
                             && index < tabs.len()
+                            && index != active
                         {
                             active = index;
                             changed = true;
@@ -226,7 +265,7 @@ pub fn run() {
             let result = if let Some(view) = &tab.view {
                 view.load_url(&url)
             } else {
-                page(&window, &mut profile, tab.id, &url, proxy.clone())
+                page(&window, &mut profile, tab.id, &url, proxy.clone(), dark)
                     .map(|view| tab.view = Some(view))
             };
             if let Err(error) = result {

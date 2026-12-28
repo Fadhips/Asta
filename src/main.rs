@@ -4,6 +4,7 @@ mod address;
 mod ffi;
 #[cfg(target_os = "linux")]
 mod linux;
+mod theme;
 #[cfg(windows)]
 mod win;
 

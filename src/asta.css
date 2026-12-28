@@ -1,0 +1,50 @@
+.asta { background: #f9faff; color: #192540; }
+.asta notebook { border: 0; }
+.asta notebook > header { background: #e4eaf7; border: 0; box-shadow: none; padding: 5px 8px 0; }
+.asta notebook > header > tabs > tab {
+  background: transparent; color: #485572; border: 0; border-radius: 12px 12px 0 0;
+  padding: 2px 6px 2px 14px; margin: 0 2px; min-height: 32px; box-shadow: none;
+}
+.asta notebook > header > tabs > tab:hover { background: #eff3ff; }
+.asta notebook > header > tabs > tab:checked { background: #f9faff; color: #273c9b; font-weight: bold; }
+.asta button {
+  color: #293855; background: transparent; box-shadow: none; border: 0;
+  border-radius: 18px; padding: 0; min-width: 34px; min-height: 34px;
+}
+.asta button:hover { background: #dfe6fa; }
+.asta button:disabled { opacity: .4; }
+.asta button:focus-visible { outline: 2px solid #596afa; outline-offset: -2px; }
+.asta tab button { min-width: 26px; min-height: 26px; }
+.asta .navigation { background: #f9faff; padding: 7px 12px; border-bottom: 1px solid #dce2f2; }
+.asta entry { background: #ebeff9; color: #192540; border: 1px solid transparent;
+  border-radius: 22px; min-height: 34px; padding: 0 14px; box-shadow: none; }
+.asta entry image { color: #536383; margin-right: 8px; }
+.asta entry placeholder { color: #566581; }
+.asta entry:focus-within { background: white; border-color: #5363dd; }
+.asta .wordmark { font-size: 56px; font-weight: 800; letter-spacing: -2px; color: #162451; }
+.asta .search { background: white; border-radius: 30px; padding: 6px 7px 6px 8px;
+  box-shadow: 0 5px 20px alpha(#152348, .16); border: 1px solid alpha(#4551a9,.12); }
+.asta .search:focus-within { border-color: #5765df; }
+.asta .search entry { font-size: 16px; padding: 0 10px; background: transparent; border: none; }
+.asta .search button { background: #4d4bd7; color: white; min-width: 40px; min-height: 40px; border-radius: 24px; }
+.asta .search button:hover { background: #3535ac; }
+.asta .shortcut { background: alpha(white,.92); color: #1b2948; padding: 1px 16px;
+  border-radius: 20px; font-weight: 600; box-shadow: 0 2px 6px alpha(#223155,.09); }
+.asta .shortcut:hover { background: white; color: #3633bd; }
+.asta.dark, .asta.dark .navigation, .asta.dark notebook > header > tabs > tab:checked {
+  background: #171e33; color: #f1f4ff; border-color: #2c3650; }
+.asta.dark notebook > header { background: #0e1324; }
+.asta.dark notebook > header > tabs > tab { color: #c2cce7; }
+.asta.dark notebook > header > tabs > tab:hover, .asta.dark button:hover { background: #313d60; }
+.asta.dark button, .asta.dark .wordmark { color: #f1f5ff; }
+.asta.dark entry, .asta.dark .shortcut, .asta.dark .search { background: #252f4b; color: #f1f5ff; }
+.asta.dark .search entry { background: transparent; }
+.asta.dark entry placeholder, .asta.dark entry image { color: #bfcae5; }
+.asta.dark .search button { background: #8f9cff; color: #101938; }
+.asta.dark .search button:hover { background: #afbcff; }
+.asta.dark .shortcut:hover { background: #414f76; }
+.asta.dark entry:focus-within, .asta.dark .search:focus-within { border-color: #9fafff; }
+.asta.dark button:focus-visible { outline-color: #b3c1ff; }
+.asta .search entry:focus-within { outline: none; box-shadow: none; }
+.asta entry placeholder { opacity: 1; }
+.asta.dark notebook > header > tabs > tab:checked { box-shadow: inset 0 3px #99aaff; }

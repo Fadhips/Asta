@@ -1,49 +1,134 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="ASTA_THEME">
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>
 * { box-sizing:border-box }
-body { margin:0; background:#f6f7fe; color:#212142; font:14px 'Segoe UI',sans-serif; overflow:hidden }
-nav,form,#tabs { display:flex; align-items:center; gap:5px }
-nav,form { height:42px; padding:4px 10px }
+:root {
+    color-scheme:light;
+    --text:#18264a; --muted:#53617c; --sky:#e6ecf7; --surface:#fff; --field:#eff3fa;
+    --focus:#534ecb; --hover:#d1dbec; --panel:#fffffff2; --wallpaper:url(data:image/jpeg;base64,ASTA_DAY);
+}
+:root[data-theme=night] {
+    color-scheme:dark;
+    --text:#f3f5ff; --muted:#b5bfdd; --sky:#121526; --surface:#21273c; --field:#13192a;
+    --focus:#aba4ff; --hover:#38415d; --panel:#1c2239f5; --wallpaper:url(data:image/jpeg;base64,ASTA_NIGHT);
+}
+body { margin:0; background:var(--sky); color:var(--text); font:14px 'Segoe UI',sans-serif; overflow:hidden }
+nav, form, #tabs, .tab, .brand, .links { display:flex; align-items:center; gap:4px }
+button, input { font:inherit; color:inherit; background:transparent; border:0 }
+button { cursor:pointer; border-radius:10px; min-width:32px; height:32px; font-size:18px }
+button:hover { background:var(--hover) }
+:focus-visible { outline:2px solid var(--focus); outline-offset:-2px }
+nav { padding:4px 8px 0; height:38px }
 #tabs { overflow-x:auto; scrollbar-width:none }
-button { border:0; border-radius:8px; background:transparent; font:inherit; min-width:32px; height:32px; cursor:pointer }
-button:hover { background:#dddff9 }
-.selected { background:#fff; color:#362bb4 }
-.tab { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:none; max-width:190px; padding:0 15px }
-input { flex:1; min-width:0; padding:7px 14px; border:1px solid #ccd1e0; border-radius:20px; font:inherit }
-main { height:calc(100vh - 84px); display:grid; place-content:center; justify-items:center }
-h1 { margin:8px; font-size:54px }
+.tab { border-radius:11px 11px 0 0; padding:1px 5px; width:195px; min-width:110px }
+.tab:hover { background:var(--hover) }
+.tab.selected { background:var(--surface) }
+.tab button:first-child { text-align:left; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; flex:1; font-size:13px }
+.tab button:last-child { min-width:26px; height:26px }
+#toolbar { height:46px; background:var(--surface); padding:5px 10px }
+input { flex:1; min-width:0; padding:8px 16px; border-radius:24px; background:var(--field) }
+input::placeholder { color:var(--muted) }
+#theme { color:var(--focus); font-size:22px }
+main {
+    height:calc(100vh - 84px); display:flex; flex-direction:column; align-items:center;
+    justify-content:center; padding:0 20px 10vh; gap:21px; background:var(--wallpaper) center/cover;
+}
+main[hidden] { display:none }
+.brand { gap:12px }
+h1 { margin:0; font-size:56px; letter-spacing:-2.5px; line-height:1.12 }
+#search, .links button { background:var(--panel); box-shadow:0 5px 22px #14244a1a }
+#search { width:min(560px,100%); padding:7px; border-radius:32px }
+#search input { background:none; font-size:16px; outline:none }
+#search:focus-within { box-shadow:0 0 0 2px var(--focus),0 6px 26px #14244a26 }
+#search button { background:#514ace; color:white; width:40px; height:40px; border-radius:50%; font-size:23px }
+#search button:hover { background:#3732ac }
+#search button:focus-visible { outline-color:white }
+.links { gap:10px; flex-wrap:wrap; justify-content:center }
+.links button { border-radius:24px; padding:0 17px; font-size:13px; height:36px; font-weight:600 }
+.links button:hover { background:var(--surface); color:var(--focus) }
+@media (max-height:400px) { main { padding-bottom:0; gap:10px } .brand { display:none } }
 </style>
-<nav><div id="tabs"></div><button onclick="send('new')" title="Tab baru">＋</button>
-<button onclick="send('close')" title="Tutup tab aktif">×</button></nav>
-<form><button type="button" onclick="send('back')" title="Kembali">←</button>
-<button type="button" onclick="send('forward')" title="Maju">→</button>
-<button type="button" onclick="send('reload')" title="Muat ulang">↻</button>
-<input id="address" autocomplete="off" autofocus placeholder="Masukkan alamat atau cari dengan Yahoo Search"></form>
-<main><img width="100" src="data:image/png;base64,ASTA_ICON" alt=""><h1>Asta</h1></main>
+<nav aria-label="Tab">
+    <div id="tabs"></div>
+    <button onclick="send('new')" aria-label="Tab baru" title="Tab baru">＋</button>
+</nav>
+<form id="toolbar" aria-label="Navigasi">
+    <button type="button" onclick="send('back')" aria-label="Kembali" title="Kembali">←</button>
+    <button type="button" onclick="send('forward')" aria-label="Maju" title="Maju">→</button>
+    <button type="button" onclick="send('reload')" aria-label="Muat ulang" title="Muat ulang">↻</button>
+    <input id="address" aria-label="Alamat atau pencarian" autocomplete="off" spellcheck="false" placeholder="Masukkan alamat atau cari di web">
+    <button type="button" id="theme" aria-label="Mode malam"></button>
+</form>
+<main>
+    <div class="brand"><img width="58" src="data:image/png;base64,ASTA_ICON" alt=""><h1>Asta</h1></div>
+    <form id="search" role="search">
+        <input aria-label="Cari di web" placeholder="Cari di web atau masukkan alamat" autocomplete="off" autofocus>
+        <button aria-label="Buka" title="Buka">→</button>
+    </form>
+    <div class="links">
+        <button onclick="send('go https://www.youtube.com/')">YouTube</button>
+        <button onclick="send('go https://github.com/')">GitHub</button>
+        <button onclick="send('go https://id.wikipedia.org/')">Wikipedia</button>
+    </div>
+</main>
 <script>
 const send = message => window.ipc.postMessage(message);
-const address = document.querySelector('input');
-document.querySelector('form').onsubmit = event => {
-    event.preventDefault();
-    address.blur();
-    send('go ' + address.value);
+const address = document.querySelector('#address');
+const search = document.querySelector('#search input');
+const home = document.querySelector('main');
+const theme = document.querySelector('#theme');
+const tabs = document.querySelector('#tabs');
+new ResizeObserver(() => tabs.querySelector(".selected")?.scrollIntoView({block:"nearest", inline:"nearest"})).observe(tabs);
+function setTheme(mode) {
+    document.documentElement.dataset.theme = mode;
+    theme.setAttribute('aria-pressed', mode === 'night');
+    theme.title = mode === 'night' ? 'Gunakan mode terang' : 'Gunakan mode malam';
+    theme.textContent = mode === 'night' ? '☀' : '☾';
+}
+setTheme(document.documentElement.dataset.theme);
+theme.onclick = () => {
+    const mode = document.documentElement.dataset.theme === 'night' ? 'day' : 'night';
+    setTheme(mode);
+    send('theme ' + mode);
 };
-function update(titles, index, url, changed) {
-    const tabs = document.querySelector('#tabs');
-    tabs.replaceChildren();
+for (const input of [address, search]) {
+    input.form.onsubmit = event => {
+        event.preventDefault();
+        if (!input.value.trim()) return;
+        input.blur();
+        send('go ' + input.value);
+    };
+}
+function update(titles, index, url, changed, blank) {
+    home.hidden = !blank;
+    while (tabs.children.length > titles.length) tabs.lastChild.remove();
     titles.forEach((title, i) => {
-        const button = document.createElement('button');
-        button.className = i === index ? 'tab selected' : 'tab';
-        button.textContent = title;
-        button.onclick = () => send('select ' + i);
-        tabs.appendChild(button);
+        let tab = tabs.children[i];
+        if (!tab) {
+            tab = document.createElement('div');
+            const select = document.createElement('button');
+            select.onclick = () => send('select ' + i);
+            const close = document.createElement('button');
+            close.textContent = '×';
+            close.onclick = () => send('close ' + i);
+            tab.append(select, close);
+            tabs.appendChild(tab);
+        }
+        tab.className = i === index ? 'tab selected' : 'tab';
+        const [select, close] = tab.children;
+        select.textContent = select.title = title || 'Memuat…';
+        select.setAttribute('aria-pressed', i === index);
+        close.title = 'Tutup ' + select.title;
+        close.setAttribute('aria-label', close.title);
     });
-    tabs.children[index].scrollIntoView({block:'nearest',inline:'nearest'});
+    if (changed) tabs.children[index].scrollIntoView({block:'nearest',inline:'nearest'});
     if (changed || document.activeElement !== address) address.value = url;
-    if (changed && !url) address.focus();
+    if (changed && blank) {
+        search.value = '';
+        search.focus();
+    }
 }
 </script>
 </html>
