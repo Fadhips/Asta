@@ -27,7 +27,7 @@ Function .onInit
   ${EndIf}
   ${If} $0 == ""
   ${OrIf} $0 == "0.0.0.0"
-    MessageBox MB_YESNO "Asta membutuhkan WebView2 Runtime. Buka halaman Microsoft untuk memasangnya, lalu jalankan kembali installer Asta?" IDNO cancel
+    MessageBox MB_YESNO "Asta membutuhkan WebView2 Runtime. Buka halaman Microsoft untuk memasangnya, lalu jalankan kembali installer Asta?" /SD IDNO IDNO cancel
     ExecShell "open" "https://developer.microsoft.com/microsoft-edge/webview2/"
     cancel:
     Abort
@@ -36,8 +36,12 @@ FunctionEnd
 
 Section "Asta"
   SetOutPath "$INSTDIR"
+!ifdef MSVC
+  File "../target/release/asta.exe"
+!else
   File "../target/x86_64-pc-windows-gnu/release/asta.exe"
   File "../target/x86_64-pc-windows-gnu/release/WebView2Loader.dll"
+!endif
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Asta.lnk" "$INSTDIR\asta.exe"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "Asta"
