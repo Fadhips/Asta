@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:#f6f7fe; color:#212142; font:14px 'Segoe UI',sans-serif; overflow:hidden }
+nav,form,#tabs { display:flex; align-items:center; gap:5px }
+nav,form { height:42px; padding:4px 10px }
+#tabs { overflow-x:auto; scrollbar-width:none }
+button { border:0; border-radius:8px; background:transparent; font:inherit; min-width:32px; height:32px; cursor:pointer }
+button:hover { background:#dddff9 }
+.selected { background:#fff; color:#362bb4 }
+.tab { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:none; max-width:190px; padding:0 15px }
+input { flex:1; min-width:0; padding:7px 14px; border:1px solid #ccd1e0; border-radius:20px; font:inherit }
+main { height:calc(100vh - 84px); display:grid; place-content:center; justify-items:center }
+h1 { margin:8px; font-size:54px }
+</style>
+<nav><div id="tabs"></div><button onclick="send('new')" title="Tab baru">＋</button>
+<button onclick="send('close')" title="Tutup tab aktif">×</button></nav>
+<form><button type="button" onclick="send('back')" title="Kembali">←</button>
+<button type="button" onclick="send('forward')" title="Maju">→</button>
+<button type="button" onclick="send('reload')" title="Muat ulang">↻</button>
+<input id="address" autocomplete="off" autofocus placeholder="Masukkan alamat atau cari dengan Yahoo Search"></form>
+<main><img width="100" src="data:image/png;base64,ASTA_ICON" alt=""><h1>Asta</h1></main>
+<script>
+const send = message => window.ipc.postMessage(message);
+const address = document.querySelector('input');
+document.querySelector('form').onsubmit = event => {
+    event.preventDefault();
+    address.blur();
+    send('go ' + address.value);
+};
+function update(titles, index, url, changed) {
+    const tabs = document.querySelector('#tabs');
+    tabs.replaceChildren();
+    titles.forEach((title, i) => {
+        const button = document.createElement('button');
+        button.className = i === index ? 'tab selected' : 'tab';
+        button.textContent = title;
+        button.onclick = () => send('select ' + i);
+        tabs.appendChild(button);
+    });
+    tabs.children[index].scrollIntoView({block:'nearest',inline:'nearest'});
+    if (changed || document.activeElement !== address) address.value = url;
+    if (changed && !url) address.focus();
+}
+</script>
+</html>

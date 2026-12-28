@@ -1,0 +1,165 @@
+//! The subset of the Linux system libraries used by Asta.
+//! Use runtime sonames so a build does not require development packages.
+
+use std::ffi::{c_char, c_int, c_ulong, c_void};
+use std::sync::OnceLock;
+
+pub type Object = *mut c_void;
+type Callback = unsafe extern "C" fn();
+
+#[link(name = "libgtk-4.so.1", kind = "dylib", modifiers = "+verbatim")]
+unsafe extern "C" {
+    pub fn gtk_window_set_icon_name(window: Object, name: *const c_char);
+    pub fn gdk_texture_new_from_bytes(bytes: Object, error: Object) -> Object;
+    pub fn gtk_image_new_from_paintable(texture: Object) -> Object;
+    pub fn gtk_image_set_pixel_size(image: Object, size: c_int);
+    pub fn gtk_application_new(id: *const c_char, flags: c_int) -> Object;
+    pub fn gtk_application_window_new(app: Object) -> Object;
+    pub fn gtk_application_set_accels_for_action(
+        app: Object,
+        action: *const c_char,
+        accelerators: *const *const c_char,
+    );
+    pub fn gtk_window_set_title(window: Object, title: *const c_char);
+    pub fn gtk_window_set_default_size(window: Object, width: c_int, height: c_int);
+    pub fn gtk_window_set_child(window: Object, child: Object);
+    pub fn gtk_window_present(window: Object);
+    pub fn gtk_window_close(window: Object);
+    pub fn gtk_window_get_focus(window: Object) -> Object;
+    pub fn gtk_box_new(orientation: c_int, spacing: c_int) -> Object;
+    pub fn gtk_box_append(container: Object, child: Object);
+    pub fn gtk_box_remove(container: Object, child: Object);
+    pub fn gtk_notebook_new() -> Object;
+    pub fn gtk_notebook_get_n_pages(notebook: Object) -> c_int;
+    pub fn gtk_notebook_set_tab_reorderable(notebook: Object, child: Object, reorderable: c_int);
+    pub fn gtk_notebook_set_scrollable(notebook: Object, scrollable: c_int);
+    pub fn gtk_notebook_set_action_widget(notebook: Object, widget: Object, pack_type: c_int);
+    pub fn gtk_notebook_append_page(notebook: Object, child: Object, label: Object) -> c_int;
+    pub fn gtk_notebook_get_current_page(notebook: Object) -> c_int;
+    pub fn gtk_notebook_get_nth_page(notebook: Object, number: c_int) -> Object;
+    pub fn gtk_notebook_page_num(notebook: Object, child: Object) -> c_int;
+    pub fn gtk_notebook_set_current_page(notebook: Object, number: c_int);
+    pub fn gtk_notebook_remove_page(notebook: Object, number: c_int);
+    pub fn gtk_label_new(text: *const c_char) -> Object;
+    pub fn gtk_label_set_text(label: Object, text: *const c_char);
+    pub fn gtk_label_set_markup(label: Object, markup: *const c_char);
+    pub fn gtk_label_set_ellipsize(label: Object, mode: c_int);
+    pub fn gtk_label_set_max_width_chars(label: Object, width: c_int);
+    pub fn gtk_widget_set_halign(widget: Object, align: c_int);
+    pub fn gtk_widget_set_valign(widget: Object, align: c_int);
+    pub fn gtk_widget_set_size_request(widget: Object, width: c_int, height: c_int);
+    pub fn gtk_widget_add_css_class(widget: Object, class: *const c_char);
+    pub fn gtk_button_new_from_icon_name(icon: *const c_char) -> Object;
+    pub fn gtk_button_set_icon_name(button: Object, icon: *const c_char);
+    pub fn gtk_entry_new() -> Object;
+    pub fn gtk_entry_set_placeholder_text(entry: Object, text: *const c_char);
+    pub fn gtk_editable_get_text(entry: Object) -> *const c_char;
+    pub fn gtk_editable_set_text(entry: Object, text: *const c_char);
+    pub fn gtk_editable_select_region(entry: Object, start: c_int, end: c_int);
+    pub fn gtk_widget_set_tooltip_text(widget: Object, text: *const c_char);
+    pub fn gtk_widget_set_margin_start(widget: Object, margin: c_int);
+    pub fn gtk_widget_set_margin_end(widget: Object, margin: c_int);
+    pub fn gtk_widget_set_margin_top(widget: Object, margin: c_int);
+    pub fn gtk_widget_set_margin_bottom(widget: Object, margin: c_int);
+    pub fn gtk_widget_set_hexpand(widget: Object, expand: c_int);
+    pub fn gtk_widget_set_vexpand(widget: Object, expand: c_int);
+    pub fn gtk_widget_grab_focus(widget: Object) -> c_int;
+    pub fn gtk_widget_is_ancestor(widget: Object, ancestor: Object) -> c_int;
+    pub fn gtk_accessible_update_property(accessible: Object, first_property: c_int, ...);
+    pub fn gtk_actionable_set_action_name(widget: Object, action: *const c_char);
+}
+
+#[link(name = "libgobject-2.0.so.0", kind = "dylib", modifiers = "+verbatim")]
+unsafe extern "C" {
+    pub fn g_signal_connect_data(
+        instance: Object,
+        name: *const c_char,
+        callback: Callback,
+        data: Object,
+        destroy: Option<unsafe extern "C" fn(Object, Object)>,
+        flags: c_int,
+    ) -> c_ulong;
+    pub fn g_object_new(object_type: usize, first_property: *const c_char, ...) -> Object;
+    pub fn g_object_ref(object: Object) -> Object;
+    pub fn g_object_unref(object: Object);
+}
+
+#[link(name = "libgio-2.0.so.0", kind = "dylib", modifiers = "+verbatim")]
+unsafe extern "C" {
+    pub fn g_application_run(app: Object, argc: c_int, argv: *mut *mut c_char) -> c_int;
+    pub fn g_simple_action_new(name: *const c_char, parameter_type: Object) -> Object;
+    pub fn g_simple_action_set_enabled(action: Object, enabled: c_int);
+    pub fn g_action_map_add_action(map: Object, action: Object);
+}
+
+#[link(name = "libglib-2.0.so.0", kind = "dylib", modifiers = "+verbatim")]
+unsafe extern "C" {
+    pub fn g_bytes_new_static(data: *const u8, size: usize) -> Object;
+    pub fn g_bytes_unref(bytes: Object);
+    pub fn g_get_user_data_dir() -> *const c_char;
+    pub fn g_get_user_cache_dir() -> *const c_char;
+}
+
+unsafe extern "C" {
+    fn dlopen(filename: *const c_char, flags: c_int) -> Object;
+    fn dlsym(handle: Object, name: *const c_char) -> Object;
+    fn dlclose(handle: Object) -> c_int;
+}
+
+macro_rules! webkit_api {
+    ($(pub fn $name:ident($($argument:ident: $kind:ty),*) $(-> $result:ty)?;)*) => {
+        struct WebKit {
+            $($name: unsafe extern "C" fn($($kind),*) $(-> $result)?,)*
+        }
+
+        static WEBKIT: OnceLock<Option<WebKit>> = OnceLock::new();
+
+        pub fn load_webkit() -> bool {
+            WEBKIT.get_or_init(|| unsafe {
+                // RTLD_NOW resolves dependencies up front. A successful
+                // handle stays loaded for the lifetime of GTK's web objects.
+                let handle = dlopen(c"libwebkitgtk-6.0.so.4".as_ptr(), 2);
+                if handle.is_null() {
+                    return None;
+                }
+                $(
+                    let symbol = concat!(stringify!($name), "\0").as_ptr().cast();
+                    let $name = dlsym(handle, symbol);
+                    if $name.is_null() {
+                        dlclose(handle);
+                        return None;
+                    }
+                    let $name = std::mem::transmute::<
+                        Object,
+                        unsafe extern "C" fn($($kind),*) $(-> $result)?
+                    >($name);
+                )*
+                Some(WebKit { $($name,)* })
+            }).is_some()
+        }
+
+        $(
+            pub unsafe fn $name($($argument: $kind),*) $(-> $result)? {
+                let api = WEBKIT.get().and_then(Option::as_ref).expect("WebKit is loaded");
+                unsafe { (api.$name)($($argument),*) }
+            }
+        )*
+    };
+}
+
+webkit_api! {
+    pub fn webkit_network_session_new(data_dir: *const c_char, cache_dir: *const c_char) -> Object;
+    pub fn webkit_web_view_get_type() -> usize;
+    pub fn webkit_navigation_action_is_user_gesture(action: Object) -> c_int;
+    pub fn webkit_web_view_load_uri(view: Object, uri: *const c_char);
+    pub fn webkit_web_view_get_back_forward_list(view: Object) -> Object;
+    pub fn webkit_web_view_get_uri(view: Object) -> *const c_char;
+    pub fn webkit_web_view_get_title(view: Object) -> *const c_char;
+    pub fn webkit_web_view_is_loading(view: Object) -> c_int;
+    pub fn webkit_web_view_can_go_back(view: Object) -> c_int;
+    pub fn webkit_web_view_can_go_forward(view: Object) -> c_int;
+    pub fn webkit_web_view_go_back(view: Object);
+    pub fn webkit_web_view_go_forward(view: Object);
+    pub fn webkit_web_view_reload(view: Object);
+    pub fn webkit_web_view_stop_loading(view: Object);
+}

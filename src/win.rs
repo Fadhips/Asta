@@ -1,0 +1,242 @@
+use crate::address;
+use base64::{Engine, engine::general_purpose::STANDARD};
+use tao::{
+    event::{Event, WindowEvent},
+    event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
+    window::{Icon, Window, WindowBuilder},
+};
+use wry::{
+    NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder,
+    dpi::{LogicalPosition, LogicalSize},
+};
+
+enum Message {
+    Command(String),
+    Loaded,
+    Title(usize, String),
+    Open(String),
+}
+
+struct Tab {
+    id: usize,
+    title: String,
+    view: Option<WebView>,
+}
+
+impl Tab {
+    fn blank(id: usize) -> Self {
+        Self {
+            id,
+            title: "Tab baru".into(),
+            view: None,
+        }
+    }
+}
+
+fn page(
+    window: &Window,
+    profile: &mut WebContext,
+    id: usize,
+    url: &str,
+    events: EventLoopProxy<Message>,
+) -> wry::Result<WebView> {
+    let titles = events.clone();
+    let popups = events.clone();
+    WebViewBuilder::new_with_web_context(profile)
+        .with_url(url)
+        .with_navigation_handler(|uri| uri.starts_with("https://") || uri.starts_with("http://"))
+        .with_new_window_req_handler(move |uri, _| {
+            if uri.starts_with("https://") || uri.starts_with("http://") {
+                let _ = popups.send_event(Message::Open(uri));
+            }
+            NewWindowResponse::Deny
+        })
+        .with_document_title_changed_handler(move |title| {
+            let _ = titles.send_event(Message::Title(id, title));
+        })
+        .with_on_page_load_handler(move |_, _| {
+            let _ = events.send_event(Message::Loaded);
+        })
+        .build_as_child(window)
+}
+
+fn layout(
+    window: &Window,
+    bar: &WebView,
+    tabs: &[Tab],
+    active: usize,
+    changed: bool,
+) -> wry::Result<()> {
+    let size = window.inner_size().to_logical::<u32>(window.scale_factor());
+    let current = &tabs[active];
+    let height = if current.view.is_some() {
+        84
+    } else {
+        size.height.max(1)
+    };
+    bar.set_bounds(Rect {
+        position: LogicalPosition::new(0, 0).into(),
+        size: LogicalSize::new(size.width.max(1), height).into(),
+    })?;
+    for (index, tab) in tabs.iter().enumerate() {
+        if let Some(view) = &tab.view {
+            view.set_visible(index == active)?;
+        }
+    }
+    let mut url = String::new();
+    if let Some(view) = &current.view {
+        view.set_bounds(Rect {
+            position: LogicalPosition::new(0, height).into(),
+            size: LogicalSize::new(size.width.max(1), size.height.saturating_sub(height).max(1))
+                .into(),
+        })?;
+        url = view.url()?;
+        if changed {
+            view.focus()?;
+        }
+    } else if changed {
+        bar.focus()?;
+    }
+    let titles: Vec<_> = tabs.iter().map(|tab| &tab.title).collect();
+    let data = serde_json::json!([titles, active, url, changed]);
+    bar.evaluate_script(&format!("window.update?.(...{data})"))?;
+    window.set_title(&format!("Asta · {}", current.title));
+    Ok(())
+}
+
+pub fn run() {
+    let events = EventLoopBuilder::<Message>::with_user_event().build();
+    let proxy = events.create_proxy();
+    let mut decoder = png::Decoder::new(&include_bytes!("../assets/asta.png")[..])
+        .read_info()
+        .unwrap();
+    let mut pixels = vec![0; decoder.output_buffer_size()];
+    let info = decoder.next_frame(&mut pixels).unwrap();
+    let icon = Icon::from_rgba(pixels, info.width, info.height).unwrap();
+    let window = WindowBuilder::new()
+        .with_title("Asta")
+        .with_window_icon(Some(icon))
+        .with_inner_size(tao::dpi::LogicalSize::new(1000, 680))
+        .build(&events)
+        .unwrap();
+    let path =
+        std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Asta/Profile");
+    let mut profile = WebContext::new(Some(path));
+    let html = include_str!("toolbar.html").replace(
+        "ASTA_ICON",
+        &STANDARD.encode(include_bytes!("../assets/asta.png")),
+    );
+    let commands = proxy.clone();
+    let ready = proxy.clone();
+    // Only the bundled toolbar can issue browser commands.
+    let bar = WebViewBuilder::new_with_web_context(&mut profile)
+        .with_html(html)
+        .with_navigation_handler(|url| url == "about:blank")
+        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+        .with_ipc_handler(move |request| {
+            let _ = commands.send_event(Message::Command(request.into_body()));
+        })
+        .with_on_page_load_handler(move |_, _| {
+            let _ = ready.send_event(Message::Loaded);
+        })
+        .build_as_child(&window)
+        .expect("Asta membutuhkan Microsoft Edge WebView2 Runtime");
+    let mut tabs = vec![Tab::blank(0)];
+    let mut next_id = 1;
+    let mut active = 0;
+    events.run(move |event, _, flow| {
+        *flow = ControlFlow::Wait;
+        let mut changed = false;
+        let mut target = None;
+        match event {
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                *flow = ControlFlow::Exit;
+                return;
+            }
+            Event::WindowEvent {
+                event: WindowEvent::Resized(_),
+                ..
+            }
+            | Event::UserEvent(Message::Loaded) => {}
+            Event::UserEvent(Message::Title(id, title)) => {
+                if let Some(tab) = tabs.iter_mut().find(|tab| tab.id == id) {
+                    tab.title = title;
+                }
+            }
+            Event::UserEvent(message) => {
+                let command = match message {
+                    Message::Command(command) => command,
+                    Message::Open(url) => {
+                        target = Some(url);
+                        "new".into()
+                    }
+                    _ => return,
+                };
+                let (action, value) = command.split_once(' ').unwrap_or((&command, ""));
+                match action {
+                    "new" => {
+                        tabs.push(Tab::blank(next_id));
+                        next_id += 1;
+                        active = tabs.len() - 1;
+                        changed = true;
+                    }
+                    "close" => {
+                        tabs.remove(active);
+                        if tabs.is_empty() {
+                            *flow = ControlFlow::Exit;
+                            return;
+                        }
+                        active = active.min(tabs.len() - 1);
+                        changed = true;
+                    }
+                    "select" => {
+                        if let Ok(index) = value.parse::<usize>()
+                            && index < tabs.len()
+                        {
+                            active = index;
+                            changed = true;
+                        }
+                    }
+                    "go" => match address::destination(value) {
+                        Ok(url) => target = url,
+                        Err(reason) => {
+                            window.set_title(reason);
+                            return;
+                        }
+                    },
+                    _ => {
+                        if let Some(view) = &tabs[active].view {
+                            let _ = match action {
+                                "back" => view.evaluate_script("history.back()"),
+                                "forward" => view.evaluate_script("history.forward()"),
+                                "reload" => view.reload(),
+                                _ => return,
+                            };
+                        }
+                    }
+                }
+            }
+            _ => return,
+        }
+        if let Some(url) = target {
+            let tab = &mut tabs[active];
+            let result = if let Some(view) = &tab.view {
+                view.load_url(&url)
+            } else {
+                page(&window, &mut profile, tab.id, &url, proxy.clone())
+                    .map(|view| tab.view = Some(view))
+            };
+            if let Err(error) = result {
+                window.set_title(&format!("Asta · {error}"));
+                return;
+            }
+            changed = true;
+        }
+        if let Err(error) = layout(&window, &bar, &tabs, active, changed) {
+            window.set_title(&format!("Asta · {error}"));
+        }
+    });
+}

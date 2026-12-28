@@ -1,0 +1,45 @@
+![Asta — browser ringan untuk Linux dan Windows](assets/banner.png)
+
+# Asta
+
+Asta adalah peramban Rust dengan tab, bilah alamat, pencarian Yahoo Search, dan navigasi kembali, maju, serta muat ulang. Versi awal ini memprioritaskan Linux Mint 22.x 64-bit.
+
+## Linux Mint
+
+Buka paket `asta-browser_0.1.0_amd64.deb` dengan pemasang paket Mint, lalu pilih **Install Package**. Buka **Asta** melalui menu Internet atau jalankan `asta` dari terminal.
+
+GTK 4 menampilkan beranda dan tab baru. WebKitGTK 6.0 dimuat saat situs pertama dibuka. Asta memakai direktori profil lama `~/.local/share/layar` dan cache `~/.cache/layar` untuk menjaga data pengguna versi Layar.
+
+| Pintasan Linux | Tindakan |
+| --- | --- |
+| Ctrl+L | Fokus ke bilah alamat |
+| Ctrl+T / Ctrl+W | Buka atau tutup tab |
+| Ctrl+Tab / Ctrl+Shift+Tab | Pindah tab |
+| Alt+← / Alt+→ | Kembali atau maju |
+| Ctrl+R | Muat ulang |
+
+## Windows x64
+
+Jalankan `Asta-0.1.0-Setup-x64.exe` lalu cari **Asta** di menu Start. Pemasang bekerja untuk akun aktif dan memeriksa [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Jika diminta, pasang Evergreen Runtime lalu jalankan kembali pemasang. Profil disimpan di `%LOCALAPPDATA%\Asta\Profile`.
+
+Versi Windows memakai WebView2 untuk bilah navigasi dan halaman web. Build ini eksperimental dan belum diuji pada Windows. Gunakan tombol di bilah atas untuk mengelola tab.
+
+## Membangun dari sumber di Linux Mint 22
+
+Pasang Rust melalui rustup. Paket Linux membutuhkan GTK 4, WebKitGTK 6.0, desktop-file-utils dan dpkg. Jalankan dari direktori proyek.
+
+```sh
+sudo apt install build-essential libgtk-4-1 libwebkitgtk-6.0-4 desktop-file-utils
+cargo test --locked
+./packaging/linux.sh
+```
+
+Untuk membuat pemasang Windows dari Linux, gunakan MinGW dan NSIS.
+
+```sh
+sudo apt install gcc-mingw-w64-x86-64 nsis
+rustup target add x86_64-pc-windows-gnu
+./packaging/windows.sh
+```
+
+Kedua skrip menulis pemasang ke direktori `dist/`. Ukuran pemasang tidak mencakup runtime web sistem. Bookmark, pemulihan sesi, dan ekstensi Chrome belum tersedia.

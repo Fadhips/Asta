@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Asta
+GenericName=Web Browser
+GenericName[id]=Peramban Web
+Exec=asta
+Icon=io.github.Fadhips.Asta
+Terminal=false
+Categories=Network;WebBrowser;
+StartupNotify=true
