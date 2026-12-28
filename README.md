@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://github.com/Fadhips/Asta/raw/refs/heads/main/downloads/asta-browser_0.4.0_amd64.deb"><img src="assets/download-linux.svg" alt="Download Asta untuk Linux Mint 64-bit  ·  .deb  ·  482 KiB" width="284"></a>
   &nbsp;
-  <a href="https://github.com/Fadhips/Asta/raw/refs/heads/main/downloads/Asta-0.4.0-Setup-x64.exe"><img src="assets/download-windows.svg" alt="Download Asta untuk Windows 64-bit  ·  .exe  ·  1.10 MiB" width="284"></a>
+  <a href="https://github.com/Fadhips/Asta/releases/download/v0.4.1-windows/Asta-0.4.1-Setup-x64.exe?download=1"><img src="assets/download-windows.svg" alt="Download Asta untuk Windows 64-bit  ·  .exe  ·  955 KiB" width="284"></a>
 </p>
 
 # Asta
@@ -51,7 +51,7 @@ GTK 4 menampilkan beranda dan tab baru. WebKitGTK 6.0 dimuat saat situs pertama 
 
 ## Windows x64
 
-Jalankan `Asta-0.4.0-Setup-x64.exe` lalu cari **Asta** di menu Start. Pemasang bekerja untuk akun aktif dan memeriksa [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Jika diminta, pasang Evergreen Runtime lalu jalankan kembali pemasang. Profil disimpan di `%LOCALAPPDATA%\Asta\Profile`.
+Jalankan `Asta-0.4.1-Setup-x64.exe` lalu cari **Asta** di menu Start. Pemasang bekerja untuk akun aktif dan memeriksa [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Jika diminta, pasang Evergreen Runtime lalu jalankan kembali pemasang. Profil disimpan di `%LOCALAPPDATA%\Asta\Profile`.
 
 Versi Windows memakai WebView2 untuk bilah navigasi dan halaman web. Pemasang lama 0.4.0 mengalami kegagalan saat dibuka pada runner Windows Server 2025. Gunakan tombol di bilah atas untuk mengelola tab.
 
@@ -80,3 +80,15 @@ Kedua skrip menulis pemasang ke direktori `dist/`. Ukuran pemasang tidak mencaku
 [GitHub Actions](https://github.com/Fadhips/Asta/actions/workflows/desktop.yml) memasang paket Linux di Ubuntu 24.04 dan memeriksa apakah jendela Asta terbuka. Mesin Windows Server 2025 menguji pemasang baru yang dibangun dengan Rust MSVC, Windows SDK dan NSIS melalui `./packaging/windows.ps1`.
 
 Setiap tes Windows membuka 1, 5, lalu 10 tab artikel lokal yang sama di Asta dan Chrome dengan profil baru. Tes memeriksa permintaan ke server lokal dan judul jendela. Ringkasan menampilkan median lima sampel jumlah *private bytes* seluruh proses peramban setelah jeda lima detik. Angka ini mencakup memori privat yang mungkin berada di luar RAM. Hasilnya tidak bisa dibandingkan langsung dengan PSS Linux. Situs berat, video, dan penggunaan jangka panjang belum tercakup.
+
+### Hasil Windows 0.4.1
+
+[Pengujian di Windows Server 2025](https://github.com/Fadhips/Asta/actions/runs/52255688612) · [Unduh CSV](https://github.com/Fadhips/Asta/releases/download/v0.4.1-windows/memory.csv)
+
+| Tab | Asta | Chrome | Penghematan |
+| ---: | ---: | ---: | ---: |
+| 1 | 115,6 MiB | 261,0 MiB | 55,7% |
+| 5 | 200,9 MiB | 351,7 MiB | 42,9% |
+| 10 | 319,1 MiB | 451,6 MiB | 29,3% |
+
+Dalam satu putaran ini, penghematan mengecil saat tab bertambah. Setiap skenario membuka ulang kedua aplikasi. Asta memakai kembali profil pengujian, sedangkan Chrome mendapat direktori sementara baru per skenario.
