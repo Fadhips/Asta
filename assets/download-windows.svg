@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="284" height="80" viewBox="0 0 284 80" role="img" aria-label="Download Windows 64-bit  ·  .exe  ·  860 KiB">
+  <defs>
+    <linearGradient id="sky" x2="1" y2="0.4">
+      <stop stop-color="#20105F"/>
+      <stop offset="1" stop-color="#39389F"/>
+    </linearGradient>
+    <clipPath id="edge"><rect width="284" height="80" rx="15"/></clipPath>
+  </defs>
+  <g clip-path="url(#edge)">
+    <rect width="284" height="80" fill="url(#sky)"/>
+    <path fill="#B9C6FF" opacity=".14" d="M175 80 212 60 224 65 255 36 288 66V80Z"/>
+    <path fill="#B9C6FF" opacity=".22" d="M198 80 225 71 248 59 257 63 284 48V80Z"/>
+    <path fill="#B9C6FF" d="M253 10 255 17 262 19 255 21 253 28 251 21 244 19 251 17Z"/>
+    <circle fill="#B9C6FF" cx="271" cy="31" r="1.5"/>
+    <circle fill="#B9C6FF" cx="235" cy="36" r="1"/>
+  </g>
+  <circle cx="37" cy="40" r="22" fill="#B9C6FF"/>
+  <path d="M37 29V44 M30 38 37 45 44 38 M27 46V51H47V46" fill="none" stroke="#20105F" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="72" y="35" fill="white" font-size="16" font-weight="700">Download Windows</text>
+    <text x="72" y="56" fill="#B9C6FF" font-size="13">64-bit  ·  .exe  ·  860 KiB</text>
+  </g>
+</svg>

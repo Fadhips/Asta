@@ -1,5 +1,11 @@
 ![Asta — browser ringan untuk Linux dan Windows](assets/banner.png)
 
+<p align="center">
+  <a href="https://github.com/Fadhips/Asta/raw/refs/heads/main/downloads/asta-browser_0.1.0_amd64.deb"><img src="assets/download-linux.svg" alt="Download Asta untuk Linux Mint 64-bit  ·  .deb  ·  208 KiB" width="284"></a>
+  &nbsp;
+  <a href="https://github.com/Fadhips/Asta/raw/refs/heads/main/downloads/Asta-0.1.0-Setup-x64.exe"><img src="assets/download-windows.svg" alt="Download Asta untuk Windows 64-bit  ·  .exe  ·  860 KiB" width="284"></a>
+</p>
+
 # Asta
 
 Asta adalah peramban Rust dengan tab, bilah alamat, pencarian Yahoo Search, dan navigasi kembali, maju, serta muat ulang. Versi awal ini memprioritaskan Linux Mint 22.x 64-bit.

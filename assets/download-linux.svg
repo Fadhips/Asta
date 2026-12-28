@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="284" height="80" viewBox="0 0 284 80" role="img" aria-label="Download Linux Mint 64-bit  ·  .deb  ·  208 KiB">
+  <defs>
+    <linearGradient id="sky" x2="1" y2="0.4">
+      <stop stop-color="#092844"/>
+      <stop offset="1" stop-color="#114658"/>
+    </linearGradient>
+    <clipPath id="edge"><rect width="284" height="80" rx="15"/></clipPath>
+  </defs>
+  <g clip-path="url(#edge)">
+    <rect width="284" height="80" fill="url(#sky)"/>
+    <path fill="#42F3D5" opacity=".14" d="M175 80 212 60 224 65 255 36 288 66V80Z"/>
+    <path fill="#42F3D5" opacity=".22" d="M198 80 225 71 248 59 257 63 284 48V80Z"/>
+    <path fill="#42F3D5" d="M253 10 255 17 262 19 255 21 253 28 251 21 244 19 251 17Z"/>
+    <circle fill="#42F3D5" cx="271" cy="31" r="1.5"/>
+    <circle fill="#42F3D5" cx="235" cy="36" r="1"/>
+  </g>
+  <circle cx="37" cy="40" r="22" fill="#42F3D5"/>
+  <path d="M37 29V44 M30 38 37 45 44 38 M27 46V51H47V46" fill="none" stroke="#092844" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="72" y="35" fill="white" font-size="16" font-weight="700">Download Linux Mint</text>
+    <text x="72" y="56" fill="#42F3D5" font-size="13">64-bit  ·  .deb  ·  208 KiB</text>
+  </g>
+</svg>
