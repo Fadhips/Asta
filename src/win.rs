@@ -5,7 +5,10 @@ use tao::{
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     window::{Icon, Window, WindowBuilder},
 };
-use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_13;
+use webview2_com::Microsoft::Web::WebView2::Win32::{
+    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    ICoreWebView2_13, ICoreWebView2_19,
+};
 use windows_core::{BOOL, Interface};
 use wry::{
     NewWindowResponse, Rect, Theme, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows,
@@ -26,6 +29,7 @@ struct Tab {
     private: bool,
     title: String,
     view: Option<WebView>,
+    visible: std::cell::Cell<bool>,
 }
 
 impl Tab {
@@ -35,6 +39,7 @@ impl Tab {
             private,
             title: "Tab baru".into(),
             view: None,
+            visible: std::cell::Cell::new(true),
         }
     }
 }
@@ -94,6 +99,33 @@ fn is_private(view: &WebView) -> windows_core::Result<bool> {
     }
 }
 
+// Ask WebView2 to trim a hidden renderer without discarding its live document.
+fn set_tab_visibility(tab: &Tab, active: bool) -> wry::Result<()> {
+    let Some(view) = tab.view.as_ref() else {
+        return Ok(());
+    };
+    if tab.visible.get() == active {
+        return Ok(());
+    }
+    view.set_visible(active)?;
+    tab.visible.set(active);
+    unsafe {
+        if let Ok(core) = view
+            .controller()
+            .CoreWebView2()
+            .and_then(|core| core.cast::<ICoreWebView2_19>())
+        {
+            let level = if active {
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+            } else {
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+            };
+            let _ = core.SetMemoryUsageTargetLevel(level);
+        }
+    }
+    Ok(())
+}
+
 fn layout(
     window: &Window,
     bar: &WebView,
@@ -114,9 +146,7 @@ fn layout(
         size: LogicalSize::new(size.width.max(1), height).into(),
     })?;
     for (index, tab) in tabs.iter().enumerate() {
-        if let Some(view) = &tab.view {
-            view.set_visible(index == active)?;
-        }
+        set_tab_visibility(tab, index == active)?;
     }
     let mut url = String::new();
     if let Some(view) = &current.view {

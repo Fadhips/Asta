@@ -54,3 +54,4 @@
 .asta.private .incognito, .asta.private .caption,
 .asta.private notebook > header > tabs > tab:checked { background: #513bac; color: white; }
 .asta.private .incognito:hover { background: #664dcc; }
+.asta tab .sleeping { opacity: .68; font-style: italic; }

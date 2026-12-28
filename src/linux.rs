@@ -1,6 +1,7 @@
 use crate::ffi::*;
 use crate::{address, frequent};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_int};
 use std::ptr::null_mut;
 
@@ -21,6 +22,19 @@ struct Tab {
     label: Object,
     close: Object,
     view: Object,
+    protected: bool,
+    restoring: bool,
+}
+
+struct SavedPage {
+    state: Object,
+    uri: CString,
+}
+
+impl Drop for SavedPage {
+    fn drop(&mut self) {
+        unsafe { webkit_web_view_session_state_unref(self.state) };
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -43,6 +57,8 @@ struct App {
     private_session: Cell<Object>,
     visits: RefCell<frequent::Frequent>,
     dark: Cell<bool>,
+    sleeping: RefCell<HashMap<Object, SavedPage>>,
+    trim_source: Cell<u32>,
 }
 
 impl App {
@@ -65,6 +81,116 @@ impl App {
             .iter()
             .copied()
             .find(|tab| tab.page == page)
+    }
+
+    fn schedule_trim(&self) {
+        if self.trim_source.get() == 0 && self.tabs.borrow().len() > 2 {
+            // Let WebKit finish emitting signals before dropping a background view.
+            let id =
+                unsafe { g_timeout_add(500, trim_tabs, (self as *const Self).cast_mut().cast()) };
+            self.trim_source.set(id);
+        }
+    }
+
+    fn trim(&self) {
+        let Some(active) = self.active_tab() else {
+            return;
+        };
+        // Keep two-way switching instant with just two documents. With more,
+        // prefer the most recently selected web page, even on a blank tab.
+        let documents = self
+            .tabs
+            .borrow()
+            .iter()
+            .filter(|tab| tab.home.is_null())
+            .count();
+        if documents <= 2 {
+            return;
+        }
+        let candidates: Vec<_> = self
+            .tabs
+            .borrow()
+            .iter()
+            .rev()
+            .filter(|tab| !tab.view.is_null())
+            .skip(1)
+            .filter(|tab| tab.page != active.page && !tab.protected && !tab.restoring)
+            .copied()
+            .collect();
+        for tab in candidates {
+            unsafe {
+                let view = tab.view;
+                if webkit_web_view_is_loading(view) != 0
+                    || webkit_web_view_is_playing_audio(view) != 0
+                    || webkit_web_view_get_camera_capture_state(view) != 0
+                    || webkit_web_view_get_microphone_capture_state(view) != 0
+                    || webkit_web_view_get_display_capture_state(view) != 0
+                {
+                    continue;
+                }
+                let list = webkit_web_view_get_back_forward_list(view);
+                let uri = webkit_web_view_get_uri(view);
+                if uri.is_null() || webkit_back_forward_list_get_current_item(list).is_null() {
+                    continue;
+                }
+                let uri = CStr::from_ptr(uri);
+                if !uri.to_bytes().starts_with(b"https://")
+                    && !uri.to_bytes().starts_with(b"http://")
+                {
+                    continue;
+                }
+                let state = webkit_web_view_get_session_state(view);
+                if state.is_null() {
+                    continue;
+                }
+                let saved = SavedPage {
+                    state,
+                    uri: uri.to_owned(),
+                };
+                {
+                    let mut tabs = self.tabs.borrow_mut();
+                    let Some(item) = tabs.iter_mut().find(|item| item.view == view) else {
+                        continue;
+                    };
+                    item.view = null_mut();
+                }
+                self.sleeping.borrow_mut().insert(tab.page, saved);
+                gtk_widget_add_css_class(tab.label, c"sleeping".as_ptr());
+                gtk_widget_set_tooltip_text(
+                    tab.label,
+                    c"Tab tidur · Pilih untuk memuat kembali".as_ptr(),
+                );
+                gtk_box_remove(tab.page, view);
+            }
+        }
+    }
+
+    fn select_page(&self, page: Object) -> Option<Tab> {
+        let mut tab = {
+            let mut tabs = self.tabs.borrow_mut();
+            let index = tabs.iter().position(|t| t.page == page)?;
+            let current = tabs.remove(index);
+            tabs.push(current);
+            current
+        };
+        let saved = self.sleeping.borrow_mut().remove(&page);
+        if let Some(saved) = saved {
+            unsafe {
+                gtk_widget_remove_css_class(tab.label, c"sleeping".as_ptr());
+                gtk_widget_set_tooltip_text(tab.label, null_mut());
+                tab.view = self.create_view(tab, null_mut());
+                webkit_web_view_restore_session_state(tab.view, saved.state);
+                let list = webkit_web_view_get_back_forward_list(tab.view);
+                let current = webkit_back_forward_list_get_current_item(list);
+                if current.is_null() {
+                    webkit_web_view_load_uri(tab.view, saved.uri.as_ptr());
+                } else {
+                    webkit_web_view_go_to_back_forward_list_item(tab.view, current);
+                }
+            }
+        }
+        self.schedule_trim();
+        Some(tab)
     }
 
     fn apply_theme(&self, dark: bool) {
@@ -93,7 +219,7 @@ impl App {
             gtk_widget_set_tooltip_text(window.theme_button, hint.as_ptr());
             gtk_accessible_update_property(window.theme_button, 4, hint.as_ptr(), -1i32);
             let tabs = self.tabs.borrow();
-            let mut blank = tabs.iter().filter(|tab| tab.view.is_null()).peekable();
+            let mut blank = tabs.iter().filter(|tab| !tab.home.is_null()).peekable();
             if blank.peek().is_some() {
                 let texture = wallpaper(dark);
                 for tab in blank {
@@ -105,7 +231,7 @@ impl App {
     }
 
     fn refresh_frequent(&self, tab: Tab) {
-        if tab.private || !tab.view.is_null() {
+        if tab.private || tab.home.is_null() {
             return;
         }
         let visits = self.visits.borrow();
@@ -134,7 +260,7 @@ impl App {
             gtk_widget_set_vexpand(home, 1);
             // Blank tabs share a texture. The last picture releases it on navigation.
             let picture =
-                if let Some(tab) = self.tabs.borrow().iter().find(|tab| tab.view.is_null()) {
+                if let Some(tab) = self.tabs.borrow().iter().find(|tab| !tab.home.is_null()) {
                     gtk_picture_new_for_paintable(gtk_picture_get_paintable(tab.picture))
                 } else {
                     let texture = wallpaper(self.dark.get());
@@ -242,6 +368,8 @@ impl App {
                 label,
                 close,
                 view: null_mut(),
+                protected: false,
+                restoring: false,
             });
             let index = gtk_notebook_append_page(window.notebook, page, tab_header);
             gtk_notebook_set_tab_reorderable(window.notebook, page, 1);
@@ -260,6 +388,7 @@ impl App {
                 return;
             }
             self.tabs.borrow_mut().retain(|item| item.page != tab.page);
+            self.sleeping.borrow_mut().remove(&tab.page);
             if tab.private && !self.tabs.borrow().iter().any(|item| item.private) {
                 self.end_private_session();
             }
@@ -372,14 +501,32 @@ impl App {
                 value,
                 std::ptr::null::<std::ffi::c_char>(),
             );
+            // Minimize WebKit page and spare process caches on this low-memory profile.
+            webkit_web_context_set_cache_model(webkit_web_view_get_context(view), 0);
+            let protected = !parent.is_null() || !install_edit_guard(view, self);
             {
                 let mut tabs = self.tabs.borrow_mut();
                 if let Some(item) = tabs.iter_mut().find(|item| item.page == tab.page) {
                     item.view = view;
+                    item.restoring = item.home.is_null();
+                    item.home = null_mut();
+                    item.protected = protected;
                 }
             }
-            if !tab.private {
-                connect(view, c"load-changed", record_visit as *const (), self);
+            connect(view, c"load-changed", record_visit as *const (), self);
+            connect(
+                view,
+                c"decide-policy",
+                protect_submission as *const (),
+                self,
+            );
+            for signal in [
+                c"notify::is-playing-audio",
+                c"notify::camera-capture-state",
+                c"notify::microphone-capture-state",
+                c"notify::display-capture-state",
+            ] {
+                connect(view, signal, media_changed as *const (), self);
             }
             connect(view, c"create", open_link as *const (), self);
             connect(view, c"notify::uri", view_uri as *const (), self);
@@ -391,7 +538,9 @@ impl App {
                 history_changed as *const (),
                 self,
             );
-            gtk_box_remove(tab.page, tab.home);
+            if !tab.home.is_null() {
+                gtk_box_remove(tab.page, tab.home);
+            }
             gtk_widget_set_vexpand(view, 1);
             gtk_box_append(tab.page, view);
             view
@@ -532,10 +681,95 @@ unsafe fn decode_texture(data: &'static [u8]) -> Object {
     }
 }
 
+extern "C" fn trim_tabs(data: Object) -> c_int {
+    let app = unsafe { &*data.cast::<App>() };
+    app.trim_source.set(0);
+    app.trim();
+    0
+}
+
+extern "C" fn media_changed(_: Object, _: Object, app: &App) {
+    app.schedule_trim();
+}
+
+unsafe fn install_edit_guard(view: Object, app: &App) -> bool {
+    // The isolated world reports just a boolean, never the content of a form.
+    unsafe {
+        let manager = webkit_web_view_get_user_content_manager(view);
+        let world = c"asta.guard";
+        connect(
+            manager,
+            c"script-message-received::edited",
+            protect_edits as *const (),
+            app,
+        );
+        if webkit_user_content_manager_register_script_message_handler(
+            manager,
+            c"edited".as_ptr(),
+            world.as_ptr(),
+        ) == 0
+        {
+            return false;
+        }
+        let source = c"(() => { let sent = false; function keep() { if (!sent) { sent = true; window.webkit.messageHandlers.edited.postMessage(true); } } for (const event of ['input','change','submit','play']) document.addEventListener(event, keep, true); })()";
+        let script = webkit_user_script_new_for_world(
+            source.as_ptr(),
+            0,
+            0,
+            world.as_ptr(),
+            null_mut(),
+            null_mut(),
+        );
+        webkit_user_content_manager_add_script(manager, script);
+        webkit_user_script_unref(script);
+        true
+    }
+}
+
+extern "C" fn protect_edits(manager: Object, _: Object, app: &App) {
+    for tab in app
+        .tabs
+        .borrow_mut()
+        .iter_mut()
+        .filter(|tab| !tab.view.is_null())
+    {
+        if unsafe { webkit_web_view_get_user_content_manager(tab.view) } == manager {
+            tab.protected = true;
+        }
+    }
+}
+
+extern "C" fn protect_submission(view: Object, decision: Object, kind: c_int, app: &App) -> c_int {
+    if kind == 0 {
+        unsafe {
+            let action = webkit_navigation_policy_decision_get_navigation_action(decision);
+            let request = webkit_navigation_action_get_request(action);
+            let method = webkit_uri_request_get_http_method(request);
+            if (method.is_null() || CStr::from_ptr(method) != c"GET")
+                && let Some(tab) = app.tabs.borrow_mut().iter_mut().find(|t| t.view == view)
+            {
+                tab.protected = true;
+            }
+        }
+    }
+    0
+}
+
 extern "C" fn record_visit(view: Object, event: c_int, state: &App) {
     const FINISHED: c_int = 3;
     if event != FINISHED {
         return;
+    }
+    state.schedule_trim();
+    {
+        let mut tabs = state.tabs.borrow_mut();
+        let Some(tab) = tabs.iter_mut().find(|tab| tab.view == view) else {
+            return;
+        };
+        let restored = std::mem::take(&mut tab.restoring);
+        if restored || tab.private {
+            return;
+        }
     }
     unsafe {
         let resource = webkit_web_view_get_main_resource(view);
@@ -566,7 +800,7 @@ extern "C" fn frequent_clicked(button: Object, state: &App) {
     let Some(tab) = state.active_tab() else {
         return;
     };
-    if tab.private || !tab.view.is_null() {
+    if tab.private || tab.home.is_null() {
         return;
     }
     if let Some(i) = tab.frequent_buttons.iter().position(|&btn| btn == button) {
@@ -849,6 +1083,13 @@ extern "C" fn activate(app: Object, state: &App) {
 }
 
 extern "C" fn window_closed(_: Object, state: &App) -> c_int {
+    let source = state.trim_source.replace(0);
+    if source != 0 {
+        unsafe {
+            g_source_remove(source);
+        }
+    }
+    state.sleeping.borrow_mut().clear();
     state.window.set(None);
     state.tabs.borrow_mut().clear();
     state.end_private_session();
@@ -868,7 +1109,7 @@ extern "C" fn focus_page(_: Object, _: Object, state: &App) {
 }
 
 extern "C" fn switch_page(_: Object, page: Object, _: u32, state: &App) {
-    if let (Some(tab), Some(window)) = (state.tab_for_page(page), state.window.get()) {
+    if let (Some(tab), Some(window)) = (state.select_page(page), state.window.get()) {
         // Keep a single toolbar immediately below the notebook tabs.
         unsafe {
             let parent = gtk_widget_get_parent(window.toolbar);
@@ -909,10 +1150,13 @@ extern "C" fn open_link(parent: Object, action: Object, state: &App) -> Object {
     }
     let mode = state
         .tabs
-        .borrow()
-        .iter()
+        .borrow_mut()
+        .iter_mut()
         .find(|tab| tab.view == parent)
-        .map(|tab| tab.private);
+        .map(|tab| {
+            tab.protected = true;
+            tab.private
+        });
     let Some(private) = mode else {
         return null_mut();
     };

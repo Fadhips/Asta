@@ -126,6 +126,12 @@ unsafe extern "C" {
 
 #[link(name = "libglib-2.0.so.0", kind = "dylib", modifiers = "+verbatim")]
 unsafe extern "C" {
+    pub fn g_timeout_add(
+        interval: u32,
+        callback: extern "C" fn(Object) -> c_int,
+        data: Object,
+    ) -> u32;
+    pub fn g_source_remove(id: u32) -> c_int;
     pub fn g_bytes_new_static(data: *const u8, size: usize) -> Object;
     pub fn g_bytes_unref(bytes: Object);
     pub fn g_get_user_data_dir() -> *const c_char;
@@ -180,6 +186,25 @@ macro_rules! webkit_api {
 }
 
 webkit_api! {
+    pub fn webkit_web_view_get_session_state(view: Object) -> Object;
+    pub fn webkit_web_view_restore_session_state(view: Object, state: Object);
+    pub fn webkit_web_view_session_state_unref(state: Object);
+    pub fn webkit_back_forward_list_get_current_item(list: Object) -> Object;
+    pub fn webkit_web_view_go_to_back_forward_list_item(view: Object, item: Object);
+    pub fn webkit_web_view_is_playing_audio(view: Object) -> c_int;
+    pub fn webkit_web_view_get_camera_capture_state(view: Object) -> c_int;
+    pub fn webkit_web_view_get_microphone_capture_state(view: Object) -> c_int;
+    pub fn webkit_web_view_get_display_capture_state(view: Object) -> c_int;
+    pub fn webkit_web_view_get_user_content_manager(view: Object) -> Object;
+    pub fn webkit_user_content_manager_register_script_message_handler(manager: Object, name: *const c_char, world: *const c_char) -> c_int;
+    pub fn webkit_user_script_new_for_world(source: *const c_char, frames: c_int, time: c_int, world: *const c_char, allow: Object, deny: Object) -> Object;
+    pub fn webkit_user_content_manager_add_script(manager: Object, script: Object);
+    pub fn webkit_user_script_unref(script: Object);
+    pub fn webkit_navigation_policy_decision_get_navigation_action(decision: Object) -> Object;
+    pub fn webkit_navigation_action_get_request(action: Object) -> Object;
+    pub fn webkit_uri_request_get_http_method(request: Object) -> *const c_char;
+    pub fn webkit_web_view_get_context(view: Object) -> Object;
+    pub fn webkit_web_context_set_cache_model(context: Object, model: c_int);
     pub fn webkit_network_session_new_ephemeral() -> Object;
     pub fn webkit_network_session_get_cookie_manager(session: Object) -> Object;
     pub fn webkit_cookie_manager_set_persistent_storage(manager: Object, path: *const c_char, storage: c_int);
