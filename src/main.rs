@@ -2,6 +2,7 @@
 mod address;
 #[cfg(target_os = "linux")]
 mod ffi;
+mod frequent;
 #[cfg(target_os = "linux")]
 mod linux;
 mod theme;

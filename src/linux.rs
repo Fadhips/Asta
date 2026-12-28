@@ -1,5 +1,5 @@
-use crate::address;
 use crate::ffi::*;
+use crate::{address, frequent};
 use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, CString, c_int};
 use std::ptr::null_mut;
@@ -15,6 +15,9 @@ struct Tab {
     picture: Object,
     search: Object,
     shortcuts: [Object; 3],
+    private: bool,
+    frequent_box: Object,
+    frequent_buttons: [Object; 3],
     label: Object,
     close: Object,
     view: Object,
@@ -37,6 +40,8 @@ struct App {
     window: Cell<Option<Window>>,
     tabs: RefCell<Vec<Tab>>,
     session: Cell<Object>,
+    private_session: Cell<Object>,
+    visits: RefCell<frequent::Frequent>,
     dark: Cell<bool>,
 }
 
@@ -99,7 +104,27 @@ impl App {
         }
     }
 
-    fn new_tab(&self) {
+    fn refresh_frequent(&self, tab: Tab) {
+        if tab.private || !tab.view.is_null() {
+            return;
+        }
+        let visits = self.visits.borrow();
+        let top = visits.top();
+        unsafe {
+            gtk_widget_set_visible(tab.frequent_box, (!top.is_empty()).into());
+            for (i, button) in tab.frequent_buttons.iter().enumerate() {
+                gtk_widget_set_visible(*button, (i < top.len()).into());
+                if let Some(url) = top.get(i) {
+                    let label = CString::new(frequent::label(url)).unwrap();
+                    let tooltip = CString::new(*url).unwrap();
+                    gtk_label_set_text(gtk_button_get_child(*button), label.as_ptr());
+                    gtk_widget_set_tooltip_text(*button, tooltip.as_ptr());
+                }
+            }
+        }
+    }
+
+    fn new_tab(&self, private: bool) {
         let Some(window) = self.window.get() else {
             return;
         };
@@ -165,6 +190,34 @@ impl App {
                 button
             });
             gtk_box_append(content, links);
+            let frequent_box = gtk_box_new(VERTICAL, 6);
+            let caption = gtk_label_new(
+                if private {
+                    c"Incognito · Sesi sementara"
+                } else {
+                    c"Sering dikunjungi"
+                }
+                .as_ptr(),
+            );
+            gtk_widget_add_css_class(caption, c"caption".as_ptr());
+            gtk_widget_set_halign(caption, CENTER);
+            gtk_box_append(frequent_box, caption);
+            let mut frequent_buttons = [null_mut(); 3];
+            if !private {
+                let row = gtk_box_new(HORIZONTAL, 6);
+                gtk_widget_set_halign(row, CENTER);
+                for button in &mut frequent_buttons {
+                    *button = gtk_button_new_with_label(c"".as_ptr());
+                    let text = gtk_button_get_child(*button);
+                    gtk_label_set_ellipsize(text, 2);
+                    gtk_label_set_max_width_chars(text, 16);
+                    gtk_widget_add_css_class(*button, c"shortcut".as_ptr());
+                    connect(*button, c"clicked", frequent_clicked as *const (), self);
+                    gtk_box_append(row, *button);
+                }
+                gtk_box_append(frequent_box, row);
+            }
+            gtk_box_append(content, frequent_box);
             gtk_box_append(page, home);
 
             let tab_header = gtk_box_new(HORIZONTAL, 6);
@@ -183,6 +236,9 @@ impl App {
                 picture,
                 search,
                 shortcuts,
+                private,
+                frequent_box,
+                frequent_buttons,
                 label,
                 close,
                 view: null_mut(),
@@ -204,6 +260,9 @@ impl App {
                 return;
             }
             self.tabs.borrow_mut().retain(|item| item.page != tab.page);
+            if tab.private && !self.tabs.borrow().iter().any(|item| item.private) {
+                self.end_private_session();
+            }
             let index = gtk_notebook_page_num(window.notebook, tab.page);
             gtk_notebook_remove_page(window.notebook, index);
         }
@@ -253,15 +312,55 @@ impl App {
         }
     }
 
-    fn create_view(&self, tab: Tab, parent: Object) -> Object {
+    fn end_private_session(&self) {
+        let session = self.private_session.replace(null_mut());
+        if !session.is_null() {
+            unsafe { g_object_unref(session) };
+        }
+    }
+
+    unsafe fn session_for(&self, private: bool) -> Object {
         unsafe {
-            let mut session = self.session.get();
-            if session.is_null() {
+            if private {
+                if self.private_session.get().is_null() {
+                    self.private_session
+                        .set(webkit_network_session_new_ephemeral());
+                }
+                return self.private_session.get();
+            }
+            if self.session.get().is_null() {
                 let data = profile_path(g_get_user_data_dir());
                 let cache = profile_path(g_get_user_cache_dir());
-                session = webkit_network_session_new(data.as_ptr(), cache.as_ptr());
+                let session = webkit_network_session_new(data.as_ptr(), cache.as_ptr());
+                use std::os::unix::{ffi::OsStrExt, fs::DirBuilderExt};
+                let directory = std::path::Path::new(std::ffi::OsStr::from_bytes(data.to_bytes()))
+                    .join("cookies");
+                if let Err(error) = std::fs::DirBuilder::new()
+                    .recursive(true)
+                    .mode(0o700)
+                    .create(&directory)
+                {
+                    eprintln!("Cookie hanya tersedia dalam sesi ini: {error}");
+                } else {
+                    let path =
+                        CString::new(directory.join("cookies.sqlite").as_os_str().as_bytes())
+                            .unwrap();
+                    const SQLITE: c_int = 1;
+                    webkit_cookie_manager_set_persistent_storage(
+                        webkit_network_session_get_cookie_manager(session),
+                        path.as_ptr(),
+                        SQLITE,
+                    );
+                }
                 self.session.set(session);
             }
+            self.session.get()
+        }
+    }
+
+    fn create_view(&self, tab: Tab, parent: Object) -> Object {
+        unsafe {
+            let session = self.session_for(tab.private);
             let (property, value) = if parent.is_null() {
                 (c"network-session", session)
             } else {
@@ -278,6 +377,9 @@ impl App {
                 if let Some(item) = tabs.iter_mut().find(|item| item.page == tab.page) {
                     item.view = view;
                 }
+            }
+            if !tab.private {
+                connect(view, c"load-changed", record_visit as *const (), self);
             }
             connect(view, c"create", open_link as *const (), self);
             connect(view, c"notify::uri", view_uri as *const (), self);
@@ -350,6 +452,17 @@ impl App {
             } else {
                 title
             };
+            let private_title;
+            let title = if tab.private {
+                private_title = CString::new(format!(
+                    "◈ Incognito · {}",
+                    CStr::from_ptr(title).to_string_lossy()
+                ))
+                .unwrap();
+                private_title.as_ptr()
+            } else {
+                title
+            };
             gtk_label_set_text(tab.label, title);
             if active && let Some(window) = self.window.get() {
                 let title = CStr::from_ptr(title).to_string_lossy();
@@ -416,6 +529,56 @@ unsafe fn decode_texture(data: &'static [u8]) -> Object {
         let texture = gdk_texture_new_from_bytes(bytes, null_mut());
         g_bytes_unref(bytes);
         texture
+    }
+}
+
+extern "C" fn record_visit(view: Object, event: c_int, state: &App) {
+    const FINISHED: c_int = 3;
+    if event != FINISHED {
+        return;
+    }
+    unsafe {
+        let resource = webkit_web_view_get_main_resource(view);
+        if resource.is_null() {
+            return;
+        }
+        let response = webkit_web_resource_get_response(resource);
+        if response.is_null()
+            || !(200..300).contains(&webkit_uri_response_get_status_code(response))
+        {
+            return;
+        }
+        let uri = webkit_web_view_get_uri(view);
+        if uri.is_null() {
+            return;
+        }
+        let url = CStr::from_ptr(uri).to_string_lossy();
+        if let Err(error) = state.visits.borrow_mut().record(&url) {
+            eprintln!("Riwayat gagal disimpan: {error}");
+        }
+    }
+    if let Some(tab) = state.active_tab() {
+        state.refresh_frequent(tab);
+    }
+}
+
+extern "C" fn frequent_clicked(button: Object, state: &App) {
+    let Some(tab) = state.active_tab() else {
+        return;
+    };
+    if tab.private || !tab.view.is_null() {
+        return;
+    }
+    if let Some(i) = tab.frequent_buttons.iter().position(|&btn| btn == button) {
+        let target = state
+            .visits
+            .borrow()
+            .top()
+            .get(i)
+            .map(|url| CString::new(*url).unwrap());
+        if let Some(uri) = target {
+            state.navigate(tab, &uri);
+        }
     }
 }
 
@@ -647,7 +810,23 @@ extern "C" fn activate(app: Object, state: &App) {
         gtk_notebook_set_scrollable(notebook, 1);
         let add = icon_button(c"list-add-symbolic", c"Tab baru (Ctrl+T)");
         gtk_actionable_set_action_name(add, c"win.new-tab".as_ptr());
-        gtk_notebook_set_action_widget(notebook, add, 1); // GTK_PACK_END
+        action(
+            app,
+            widget,
+            c"private",
+            c"win.private",
+            c"<Control><Shift>n",
+            private_tab as *const (),
+            state,
+        );
+        let buttons = gtk_box_new(HORIZONTAL, 4);
+        let incognito = gtk_button_new_with_label(c"◈ Incognito".as_ptr());
+        gtk_widget_add_css_class(incognito, c"incognito".as_ptr());
+        gtk_actionable_set_action_name(incognito, c"win.private".as_ptr());
+        gtk_widget_set_tooltip_text(incognito, c"Buka tab Incognito (Ctrl+Shift+N)".as_ptr());
+        gtk_box_append(buttons, add);
+        gtk_box_append(buttons, incognito);
+        gtk_notebook_set_action_widget(notebook, buttons, 1);
         connect(notebook, c"switch-page", switch_page as *const (), state);
         connect(notebook, c"notify::page", focus_page as *const (), state);
         connect(widget, c"close-request", window_closed as *const (), state);
@@ -664,7 +843,7 @@ extern "C" fn activate(app: Object, state: &App) {
             forward,
         }));
         state.apply_theme(crate::theme::dark());
-        state.new_tab();
+        state.new_tab(false);
         gtk_window_present(widget);
     }
 }
@@ -672,6 +851,7 @@ extern "C" fn activate(app: Object, state: &App) {
 extern "C" fn window_closed(_: Object, state: &App) -> c_int {
     state.window.set(None);
     state.tabs.borrow_mut().clear();
+    state.end_private_session();
     0
 }
 
@@ -703,8 +883,20 @@ extern "C" fn switch_page(_: Object, page: Object, _: u32, state: &App) {
                 }
             }
         }
+        unsafe {
+            gtk_editable_set_enable_undo(window.entry, 0);
+            if tab.private {
+                gtk_widget_add_css_class(window.widget, c"private".as_ptr());
+            } else {
+                gtk_widget_remove_css_class(window.widget, c"private".as_ptr());
+            }
+        }
+        state.refresh_frequent(tab);
         state.update_controls(tab);
         state.update_address(tab);
+        unsafe {
+            gtk_editable_set_enable_undo(window.entry, 1);
+        }
         state.update_title(tab, true);
     }
 }
@@ -715,7 +907,16 @@ extern "C" fn open_link(parent: Object, action: Object, state: &App) -> Object {
     {
         return null_mut();
     }
-    state.new_tab();
+    let mode = state
+        .tabs
+        .borrow()
+        .iter()
+        .find(|tab| tab.view == parent)
+        .map(|tab| tab.private);
+    let Some(private) = mode else {
+        return null_mut();
+    };
+    state.new_tab(private);
     let Some(tab) = state.active_tab() else {
         return null_mut();
     };
@@ -774,7 +975,11 @@ extern "C" fn history_changed(_: Object, _: Object, _: Object, state: &App) {
 }
 
 extern "C" fn new_tab(_: Object, _: Object, state: &App) {
-    state.new_tab();
+    state.new_tab(false);
+}
+
+extern "C" fn private_tab(_: Object, _: Object, state: &App) {
+    state.new_tab(true);
 }
 
 extern "C" fn next_tab(_: Object, _: Object, state: &App) {
@@ -885,7 +1090,10 @@ pub fn run() {
         // Set the GTK renderer before initializing native libraries or threads.
         unsafe { std::env::set_var("GSK_RENDERER", "cairo") };
     }
-    let state = App::default();
+    let state = App {
+        visits: RefCell::new(frequent::Frequent::load()),
+        ..App::default()
+    };
     // The application owns the window and actions. All signal data points to
     // this stack value, which outlives the application and its signals.
     let status = unsafe {
@@ -893,6 +1101,7 @@ pub fn run() {
         connect(app, c"activate", activate as *const (), &state);
         let status = g_application_run(app, 0, null_mut());
         g_object_unref(app);
+        state.end_private_session();
         let session = state.session.get();
         if !session.is_null() {
             g_object_unref(session);

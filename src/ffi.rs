@@ -39,6 +39,9 @@ unsafe extern "C" {
     pub fn gtk_picture_set_content_fit(picture: Object, fit: c_int);
     pub fn gtk_picture_get_paintable(picture: Object) -> Object;
     pub fn gtk_picture_set_paintable(picture: Object, texture: Object);
+    pub fn gtk_widget_set_visible(widget: Object, visible: c_int);
+    pub fn gtk_button_get_child(button: Object) -> Object;
+    pub fn gtk_editable_set_enable_undo(entry: Object, enabled: c_int);
     pub fn gtk_button_new_with_label(label: *const c_char) -> Object;
     pub fn gtk_entry_set_icon_from_icon_name(entry: Object, position: c_int, icon: *const c_char);
     pub fn gtk_window_set_icon_name(window: Object, name: *const c_char);
@@ -177,6 +180,12 @@ macro_rules! webkit_api {
 }
 
 webkit_api! {
+    pub fn webkit_network_session_new_ephemeral() -> Object;
+    pub fn webkit_network_session_get_cookie_manager(session: Object) -> Object;
+    pub fn webkit_cookie_manager_set_persistent_storage(manager: Object, path: *const c_char, storage: c_int);
+    pub fn webkit_web_view_get_main_resource(view: Object) -> Object;
+    pub fn webkit_web_resource_get_response(resource: Object) -> Object;
+    pub fn webkit_uri_response_get_status_code(response: Object) -> u32;
     pub fn webkit_network_session_new(data_dir: *const c_char, cache_dir: *const c_char) -> Object;
     pub fn webkit_web_view_get_type() -> usize;
     pub fn webkit_navigation_action_is_user_gesture(action: Object) -> c_int;

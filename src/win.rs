@@ -1,10 +1,12 @@
-use crate::address;
+use crate::{address, frequent};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use tao::{
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     window::{Icon, Window, WindowBuilder},
 };
+use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_13;
+use windows_core::{BOOL, Interface};
 use wry::{
     NewWindowResponse, Rect, Theme, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows,
     WebViewExtWindows,
@@ -15,19 +17,22 @@ enum Message {
     Command(String),
     Loaded,
     Title(usize, String),
-    Open(String),
+    Open(String, bool),
+    Visit(String),
 }
 
 struct Tab {
     id: usize,
+    private: bool,
     title: String,
     view: Option<WebView>,
 }
 
 impl Tab {
-    fn blank(id: usize) -> Self {
+    fn blank(id: usize, private: bool) -> Self {
         Self {
             id,
+            private,
             title: "Tab baru".into(),
             view: None,
         }
@@ -41,30 +46,52 @@ fn web_theme(dark: bool) -> Theme {
 fn page(
     window: &Window,
     profile: &mut WebContext,
-    id: usize,
+    tab: &Tab,
     url: &str,
     events: EventLoopProxy<Message>,
     dark: bool,
 ) -> wry::Result<WebView> {
+    let id = tab.id;
+    let private = tab.private;
     let titles = events.clone();
     let popups = events.clone();
-    WebViewBuilder::new_with_web_context(profile)
+    let view = WebViewBuilder::new_with_web_context(profile)
         .with_theme(web_theme(dark))
-        .with_url(url)
+        .with_incognito(private)
         .with_navigation_handler(|uri| uri.starts_with("https://") || uri.starts_with("http://"))
         .with_new_window_req_handler(move |uri, _| {
             if uri.starts_with("https://") || uri.starts_with("http://") {
-                let _ = popups.send_event(Message::Open(uri));
+                let _ = popups.send_event(Message::Open(uri, private));
             }
             NewWindowResponse::Deny
         })
         .with_document_title_changed_handler(move |title| {
             let _ = titles.send_event(Message::Title(id, title));
         })
-        .with_on_page_load_handler(move |_, _| {
-            let _ = events.send_event(Message::Loaded);
+        .with_on_page_load_handler(move |event, uri| {
+            let msg = if !private && matches!(event, wry::PageLoadEvent::Finished) {
+                Message::Visit(uri)
+            } else {
+                Message::Loaded
+            };
+            let _ = events.send_event(msg);
         })
-        .build_as_child(window)
+        .build_as_child(window)?;
+    // Older runtimes can fall back to a regular controller. Check before navigating.
+    if private && !is_private(&view).unwrap_or(false) {
+        return Err(std::io::Error::other("Perbarui WebView2 untuk menggunakan Incognito").into());
+    }
+    view.load_url(url)?;
+    Ok(view)
+}
+
+fn is_private(view: &WebView) -> windows_core::Result<bool> {
+    unsafe {
+        let core: ICoreWebView2_13 = view.controller().CoreWebView2()?.cast()?;
+        let mut enabled = BOOL::default();
+        core.Profile()?.IsInPrivateModeEnabled(&mut enabled)?;
+        Ok(enabled.as_bool())
+    }
 }
 
 fn layout(
@@ -73,6 +100,7 @@ fn layout(
     tabs: &[Tab],
     active: usize,
     changed: bool,
+    visits: &frequent::Frequent,
 ) -> wry::Result<()> {
     let size = window.inner_size().to_logical::<u32>(window.scale_factor());
     let current = &tabs[active];
@@ -104,10 +132,40 @@ fn layout(
     } else if changed {
         bar.focus()?;
     }
-    let titles: Vec<_> = tabs.iter().map(|tab| &tab.title).collect();
-    let data = serde_json::json!([titles, active, url, changed, current.view.is_none()]);
+    let titles: Vec<_> = tabs
+        .iter()
+        .map(|tab| {
+            if tab.private {
+                format!("◈ {}", tab.title)
+            } else {
+                tab.title.clone()
+            }
+        })
+        .collect();
+    let links: Vec<_> = if current.view.is_none() && !current.private {
+        visits
+            .top()
+            .into_iter()
+            .map(|url| (frequent::label(url), url))
+            .collect()
+    } else {
+        vec![]
+    };
+    let data = serde_json::json!([
+        titles,
+        active,
+        url,
+        changed,
+        current.view.is_none(),
+        current.private,
+        links
+    ]);
     bar.evaluate_script(&format!("window.update?.(...{data})"))?;
-    window.set_title(&format!("Asta · {}", current.title));
+    window.set_title(&format!(
+        "Asta · {}{}",
+        if current.private { "Incognito · " } else { "" },
+        current.title
+    ));
     Ok(())
 }
 
@@ -161,7 +219,8 @@ pub fn run() {
         })
         .build_as_child(&window)
         .expect("Asta membutuhkan Microsoft Edge WebView2 Runtime");
-    let mut tabs = vec![Tab::blank(0)];
+    let mut visits = frequent::Frequent::load();
+    let mut tabs = vec![Tab::blank(0, false)];
     let mut next_id = 1;
     let mut active = 0;
     events.run(move |event, _, flow| {
@@ -181,6 +240,11 @@ pub fn run() {
                 ..
             }
             | Event::UserEvent(Message::Loaded) => {}
+            Event::UserEvent(Message::Visit(uri)) => {
+                if let Err(e) = visits.record(&uri) {
+                    eprintln!("Riwayat gagal disimpan: {e}");
+                }
+            }
             Event::UserEvent(Message::Title(id, title)) => {
                 if let Some(tab) = tabs.iter_mut().find(|tab| tab.id == id) {
                     tab.title = title;
@@ -189,16 +253,16 @@ pub fn run() {
             Event::UserEvent(message) => {
                 let command = match message {
                     Message::Command(command) => command,
-                    Message::Open(url) => {
+                    Message::Open(url, private) => {
                         target = Some(url);
-                        "new".into()
+                        if private { "private" } else { "new" }.into()
                     }
                     _ => return,
                 };
                 let (action, value) = command.split_once(' ').unwrap_or((&command, ""));
                 match action {
-                    "new" => {
-                        tabs.push(Tab::blank(next_id));
+                    "new" | "private" => {
+                        tabs.push(Tab::blank(next_id, action == "private"));
                         next_id += 1;
                         active = tabs.len() - 1;
                         changed = true;
@@ -265,7 +329,7 @@ pub fn run() {
             let result = if let Some(view) = &tab.view {
                 view.load_url(&url)
             } else {
-                page(&window, &mut profile, tab.id, &url, proxy.clone(), dark)
+                page(&window, &mut profile, tab, &url, proxy.clone(), dark)
                     .map(|view| tab.view = Some(view))
             };
             if let Err(error) = result {
@@ -274,7 +338,7 @@ pub fn run() {
             }
             changed = true;
         }
-        if let Err(error) = layout(&window, &bar, &tabs, active, changed) {
+        if let Err(error) = layout(&window, &bar, &tabs, active, changed, &visits) {
             window.set_title(&format!("Asta · {error}"));
         }
     });

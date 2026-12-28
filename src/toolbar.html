@@ -49,10 +49,19 @@ h1 { margin:0; font-size:56px; letter-spacing:-2.5px; line-height:1.12 }
 .links button { border-radius:24px; padding:0 17px; font-size:13px; height:36px; font-weight:600 }
 .links button:hover { background:var(--surface); color:var(--focus) }
 @media (max-height:400px) { main { padding-bottom:0; gap:10px } .brand { display:none } }
+#private { font-size:13px; padding:0 11px; color:var(--focus) }
+body.private .tab.selected, body.private #private { background:#513bac; color:white }
+#frequent { max-width:100%; flex-wrap:nowrap }
+#frequent button { max-width:165px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; min-width:0 }
+#frequent:empty, #caption:empty { display:none }
+#caption { font-weight:600; color:var(--text); background:var(--panel); padding:5px 14px; border-radius:18px; font-size:13px }
+main { gap:14px; overflow:auto }
+@media (max-height:520px) { main { padding-bottom:0; gap:7px } .brand {display:none} }
 </style>
 <nav aria-label="Tab">
     <div id="tabs"></div>
     <button onclick="send('new')" aria-label="Tab baru" title="Tab baru">＋</button>
+    <button id="private" onclick="send('private')" title="Buka tab Incognito">◈ Incognito</button>
 </nav>
 <form id="toolbar" aria-label="Navigasi">
     <button type="button" onclick="send('back')" aria-label="Kembali" title="Kembali">←</button>
@@ -72,6 +81,8 @@ h1 { margin:0; font-size:56px; letter-spacing:-2.5px; line-height:1.12 }
         <button onclick="send('go https://github.com/')">GitHub</button>
         <button onclick="send('go https://id.wikipedia.org/')">Wikipedia</button>
     </div>
+    <div id="caption"></div>
+    <div id="frequent" class="links"></div>
 </main>
 <script>
 const send = message => window.ipc.postMessage(message);
@@ -101,7 +112,17 @@ for (const input of [address, search]) {
         send('go ' + input.value);
     };
 }
-function update(titles, index, url, changed, blank) {
+function update(titles, index, url, changed, blank, privateMode, links) {
+    document.body.classList.toggle('private',privateMode);
+    document.querySelector('#caption').textContent = privateMode ? 'Incognito · Sesi sementara' : links.length ? 'Sering dikunjungi' : '';
+    const frequent = document.querySelector('#frequent');
+    frequent.replaceChildren(...links.map(([label, url]) => {
+        const button = document.createElement('button');
+        button.textContent = label;
+        button.title = url;
+        button.onclick = () => send('go ' + url);
+        return button;
+    }));
     home.hidden = !blank;
     while (tabs.children.length > titles.length) tabs.lastChild.remove();
     titles.forEach((title, i) => {

@@ -1,9 +1,9 @@
 ![Asta — browser ringan untuk Linux dan Windows](assets/banner.png)
 
 <p align="center">
-  <a href="https://github.com/Fadhips/Asta/raw/refs/heads/main/downloads/asta-browser_0.2.0_amd64.deb"><img src="assets/download-linux.svg" alt="Download Asta untuk Linux Mint 64-bit  ·  .deb  ·  466 KiB" width="284"></a>
+  <a href="https://github.com/Fadhips/Asta/raw/refs/heads/main/downloads/asta-browser_0.3.0_amd64.deb"><img src="assets/download-linux.svg" alt="Download Asta untuk Linux Mint 64-bit  ·  .deb  ·  475 KiB" width="284"></a>
   &nbsp;
-  <a href="https://github.com/Fadhips/Asta/raw/refs/heads/main/downloads/Asta-0.2.0-Setup-x64.exe"><img src="assets/download-windows.svg" alt="Download Asta untuk Windows 64-bit  ·  .exe  ·  1.09 MiB" width="284"></a>
+  <a href="https://github.com/Fadhips/Asta/raw/refs/heads/main/downloads/Asta-0.3.0-Setup-x64.exe"><img src="assets/download-windows.svg" alt="Download Asta untuk Windows 64-bit  ·  .exe  ·  1.10 MiB" width="284"></a>
 </p>
 
 # Asta
@@ -17,14 +17,23 @@ Asta adalah peramban Rust dengan tab, bilah alamat, pencarian DuckDuckGo HTML, d
 
 Gunakan kolom tengah untuk mencari atau membuka alamat. Pintasan YouTube, GitHub, dan Wikipedia membuka situs secara langsung. Klik ikon bulan atau matahari di kanan bilah alamat untuk mengganti tema. Asta menyimpan pilihan ini untuk sesi berikutnya. Situs web bisa memiliki pengaturan tema sendiri.
 
+## Cookie dan tab Incognito
+
+Tab biasa berbagi cookie sesuai masa berlaku yang ditentukan situs. Di Linux, Asta menyimpan cookie persisten di `~/.local/share/layar/cookies/cookies.sqlite`. Di Windows, WebView2 mengelolanya dalam profil Asta.
+
+Klik **Incognito** untuk membuka tab privat. Tab privat Linux berbagi satu sesi sementara sampai tab privat terakhir ditutup. Di Windows, Asta memeriksa mode InPrivate sebelum membuka alamat. Tautan yang membuka tab baru dari halaman privat mengikuti mode asalnya. Tombol **+** membuka tab biasa.
+
+Beranda biasa menampilkan hingga tiga halaman yang sudah dibuka setidaknya dua kali sejak pembaruan. Asta hanya menyimpan hingga 48 alamat HTTP atau HTTPS beserta jumlah kunjungannya. Parameter kueri, fragmen URL, halaman hasil DuckDuckGo HTML, dan kunjungan privat dikecualikan. Untuk mengosongkan daftar, tutup Asta lalu hapus `~/.local/share/asta/frequent.tsv` di Linux atau `%LOCALAPPDATA%\Asta\frequent.tsv` di Windows.
+
 ## Linux Mint
 
-Buka paket `asta-browser_0.2.0_amd64.deb` dengan pemasang paket Mint, lalu pilih **Install Package**. Buka **Asta** melalui menu Internet atau jalankan `asta` dari terminal.
+Buka paket `asta-browser_0.3.0_amd64.deb` dengan pemasang paket Mint, lalu pilih **Install Package**. Buka **Asta** melalui menu Internet atau jalankan `asta` dari terminal.
 
 GTK 4 menampilkan beranda dan tab baru. WebKitGTK 6.0 dimuat saat situs pertama dibuka. Asta memakai direktori profil lama `~/.local/share/layar` dan cache `~/.cache/layar` untuk menjaga data pengguna versi Layar.
 
 | Pintasan Linux | Tindakan |
 | --- | --- |
+| Ctrl+Shift+N | Buka tab Incognito |
 | Ctrl+Shift+D | Ganti tema |
 | Ctrl+L / Alt+D | Fokus ke bilah alamat |
 | Ctrl+T / Ctrl+W | Buka atau tutup tab |
@@ -34,7 +43,7 @@ GTK 4 menampilkan beranda dan tab baru. WebKitGTK 6.0 dimuat saat situs pertama 
 
 ## Windows x64
 
-Jalankan `Asta-0.2.0-Setup-x64.exe` lalu cari **Asta** di menu Start. Pemasang bekerja untuk akun aktif dan memeriksa [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Jika diminta, pasang Evergreen Runtime lalu jalankan kembali pemasang. Profil disimpan di `%LOCALAPPDATA%\Asta\Profile`.
+Jalankan `Asta-0.3.0-Setup-x64.exe` lalu cari **Asta** di menu Start. Pemasang bekerja untuk akun aktif dan memeriksa [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Jika diminta, pasang Evergreen Runtime lalu jalankan kembali pemasang. Profil disimpan di `%LOCALAPPDATA%\Asta\Profile`.
 
 Versi Windows memakai WebView2 untuk bilah navigasi dan halaman web. Build ini eksperimental dan belum diuji pada Windows. Gunakan tombol di bilah atas untuk mengelola tab.
 
