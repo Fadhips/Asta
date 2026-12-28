@@ -130,5 +130,6 @@ if __name__ == "__main__":
         writer.writerow(["tabs", "asta_private_mib", "chrome_private_mib"])
         print("### Private bytes (MiB)\n|Tabs|Asta|Chrome|\n|---|---|---|", file=summary)
         for count in asta:
+            print(f"{count} tabs: Asta {asta[count]} MiB, Chrome {chrome[count]} MiB")
             writer.writerow([count, asta[count], chrome[count]])
             print(f"|{count}|{asta[count]}|{chrome[count]}|", file=summary)

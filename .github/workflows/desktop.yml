@@ -36,6 +36,10 @@ jobs:
           if-no-files-found: error
 
   windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        installer: [source, published]
     runs-on: windows-2025
     timeout-minutes: 35
     steps:
@@ -44,7 +48,7 @@ jobs:
           persist-credentials: false
       - name: Prepare Windows
         run: |
-          choco install nsis -y --no-progress
+          if ('${{ matrix.installer }}' -eq 'source') { choco install nsis -y --no-progress }
           python -m pip install psutil==7.0.0 websocket-client==1.8.0
           $key = 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
           if (!(Get-ItemPropertyValue "HKLM:\$key" pv -ErrorAction SilentlyContinue)) {
@@ -52,8 +56,15 @@ jobs:
             if ((Get-AuthenticodeSignature .\runtime.exe).Status -ne 'Valid') { throw 'Invalid runtime signature' }
             Start-Process .\runtime.exe -ArgumentList '/silent','/install' -Wait
           }
-      - run: cargo test --locked
-      - run: ./packaging/windows.ps1
+      - if: matrix.installer == 'source'
+        run: cargo test --locked
+      - if: matrix.installer == 'source'
+        run: ./packaging/windows.ps1
+      - if: matrix.installer == 'published'
+        run: |
+          New-Item -ItemType Directory dist
+          $match = Select-String -Path README.md -Pattern 'downloads/Asta-[0-9.]+-Setup-x64.exe'
+          Copy-Item $match.Matches[0].Value dist/
       - name: Install and test Asta against Chrome
         run: |
           $setup = (Get-Item dist/*.exe).FullName
@@ -62,7 +73,7 @@ jobs:
           python packaging/windows_test.py
       - uses: actions/upload-artifact@v4
         with:
-          name: Asta-Windows-x64
+          name: Asta-Windows-x64-${{ matrix.installer }}
           path: |
             dist/*.exe
             dist/memory.csv

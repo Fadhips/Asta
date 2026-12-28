@@ -74,3 +74,9 @@ rustup target add x86_64-pc-windows-gnu
 ```
 
 Kedua skrip menulis pemasang ke direktori `dist/`. Ukuran pemasang tidak mencakup runtime web sistem. Bookmark, pemulihan sesi, dan ekstensi Chrome belum tersedia.
+
+## Pengujian otomatis
+
+[GitHub Actions](https://github.com/Fadhips/Asta/actions/workflows/desktop.yml) memasang paket Linux di Ubuntu 24.04 dan memeriksa apakah jendela Asta terbuka. Dua mesin Windows Server 2025 terpisah menguji pemasang dari tombol unduh dan pemasang baru yang dibangun dengan Rust MSVC, Windows SDK dan NSIS melalui `./packaging/windows.ps1`.
+
+Setiap tes Windows membuka 1, 5, lalu 10 tab artikel lokal yang sama di Asta dan Chrome dengan profil baru, lalu kembali ke tab pertama di Asta. Ringkasan menampilkan median lima sampel jumlah *private bytes* seluruh proses peramban setelah jeda lima detik. Angka ini mencakup memori privat yang mungkin berada di luar RAM. Hasilnya tidak bisa dibandingkan langsung dengan PSS Linux. Situs berat, video, dan penggunaan jangka panjang belum tercakup.
