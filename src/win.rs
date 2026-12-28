@@ -253,6 +253,19 @@ pub fn run() {
     let mut tabs = vec![Tab::blank(0, false)];
     let mut next_id = 1;
     let mut active = 0;
+    // Defer creation until the event loop is running. Never treat arguments as IPC commands.
+    let mut startup = std::env::args_os()
+        .skip(1)
+        .filter_map(|arg| arg.into_string().ok())
+        .filter(|arg| arg.starts_with("http://") || arg.starts_with("https://"))
+        .filter_map(|arg| address::destination(&arg).ok().flatten())
+        .take(32);
+    if let Some(first) = startup.next() {
+        let _ = proxy.send_event(Message::Command(format!("go {first}")));
+        for url in startup {
+            let _ = proxy.send_event(Message::Open(url, false));
+        }
+    }
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         let mut changed = false;

@@ -53,7 +53,7 @@ GTK 4 menampilkan beranda dan tab baru. WebKitGTK 6.0 dimuat saat situs pertama 
 
 Jalankan `Asta-0.4.0-Setup-x64.exe` lalu cari **Asta** di menu Start. Pemasang bekerja untuk akun aktif dan memeriksa [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Jika diminta, pasang Evergreen Runtime lalu jalankan kembali pemasang. Profil disimpan di `%LOCALAPPDATA%\Asta\Profile`.
 
-Versi Windows memakai WebView2 untuk bilah navigasi dan halaman web. Build ini eksperimental dan belum diuji pada Windows. Gunakan tombol di bilah atas untuk mengelola tab.
+Versi Windows memakai WebView2 untuk bilah navigasi dan halaman web. Pemasang lama 0.4.0 mengalami kegagalan saat dibuka pada runner Windows Server 2025. Gunakan tombol di bilah atas untuk mengelola tab.
 
 ## Membangun dari sumber di Linux Mint 22
 
@@ -77,6 +77,6 @@ Kedua skrip menulis pemasang ke direktori `dist/`. Ukuran pemasang tidak mencaku
 
 ## Pengujian otomatis
 
-[GitHub Actions](https://github.com/Fadhips/Asta/actions/workflows/desktop.yml) memasang paket Linux di Ubuntu 24.04 dan memeriksa apakah jendela Asta terbuka. Dua mesin Windows Server 2025 terpisah menguji pemasang dari tombol unduh dan pemasang baru yang dibangun dengan Rust MSVC, Windows SDK dan NSIS melalui `./packaging/windows.ps1`.
+[GitHub Actions](https://github.com/Fadhips/Asta/actions/workflows/desktop.yml) memasang paket Linux di Ubuntu 24.04 dan memeriksa apakah jendela Asta terbuka. Mesin Windows Server 2025 menguji pemasang baru yang dibangun dengan Rust MSVC, Windows SDK dan NSIS melalui `./packaging/windows.ps1`.
 
-Setiap tes Windows membuka 1, 5, lalu 10 tab artikel lokal yang sama di Asta dan Chrome dengan profil baru, lalu kembali ke tab pertama di Asta. Ringkasan menampilkan median lima sampel jumlah *private bytes* seluruh proses peramban setelah jeda lima detik. Angka ini mencakup memori privat yang mungkin berada di luar RAM. Hasilnya tidak bisa dibandingkan langsung dengan PSS Linux. Situs berat, video, dan penggunaan jangka panjang belum tercakup.
+Setiap tes Windows membuka 1, 5, lalu 10 tab artikel lokal yang sama di Asta dan Chrome dengan profil baru. Tes memeriksa permintaan ke server lokal dan judul jendela. Ringkasan menampilkan median lima sampel jumlah *private bytes* seluruh proses peramban setelah jeda lima detik. Angka ini mencakup memori privat yang mungkin berada di luar RAM. Hasilnya tidak bisa dibandingkan langsung dengan PSS Linux. Situs berat, video, dan penggunaan jangka panjang belum tercakup.
