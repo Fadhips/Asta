@@ -37,7 +37,7 @@ FunctionEnd
 Section "Asta"
   SetOutPath "$INSTDIR"
 !ifdef MSVC
-  File "../target/release/asta.exe"
+  File "${NATIVE_EXE}"
 !else
   File "../target/x86_64-pc-windows-gnu/release/asta.exe"
   File "../target/x86_64-pc-windows-gnu/release/WebView2Loader.dll"

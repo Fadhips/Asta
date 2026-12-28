@@ -71,8 +71,11 @@ def measure(asta, base, profile):
                f"--user-data-dir={profile}", base + "/1"]
 
     def pages():
+        if root.poll() is not None:
+            raise RuntimeError(f"Browser exited with code {root.returncode}")
         with urlopen(api + "/list", timeout=3) as response:
-            return [p for p in json.load(response) if p["type"] == "page"]
+            targets = json.load(response)
+            return [p for p in targets if p["type"] in ("page", "webview", "other") and "webSocketDebuggerUrl" in p]
 
     root = psutil.Popen(cmd, env=env)
     samples = {}
@@ -105,6 +108,14 @@ def measure(asta, base, profile):
             evaluate(bar, "send('select 0')")
             wait_for(lambda: evaluate(bar, "document.querySelector('#address').value") == base + "/1")
         return samples
+    except Exception:
+        if root.is_running():
+            print("Processes:", [p.name() for p in root.children(recursive=True)])
+            try:
+                print("Targets:", urlopen(api + "/list", timeout=2).read()[:800])
+            except OSError as err:
+                print(err)
+        raise
     finally:
         if bar:
             bar.close()
@@ -122,9 +133,11 @@ if __name__ == "__main__":
     with ThreadingHTTPServer(("127.0.0.1", 0), Article) as server, tempfile.TemporaryDirectory() as tmp:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{server.server_port}"
-        asta = measure(True, base, tmp)
-        chrome = measure(False, base, tmp)
-        server.shutdown()
+        try:
+            asta = measure(True, base, tmp)
+            chrome = measure(False, base, tmp)
+        finally:
+            server.shutdown()
     with open("dist/memory.csv", "w", newline="") as out, open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         writer = csv.writer(out)
         writer.writerow(["tabs", "asta_private_mib", "chrome_private_mib"])
